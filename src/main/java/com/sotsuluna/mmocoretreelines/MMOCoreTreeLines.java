@@ -1,6 +1,7 @@
 package com.sotsuluna.mmocoretreelines;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -19,16 +20,24 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.lang.reflect.Method;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MMOCoreTreeLines extends JavaPlugin implements Listener {
 
     private NamespacedKey lineKey;
     private final Map<UUID, ItemStack[]> savedInventories = new HashMap<>();
+    private final Map<UUID, Map<Integer, ItemStack>> hiddenControls = new HashMap<>();
 
-    // Top slot -> Bottom inventory slot (PlayerInventory 9..35)
+    private static final String[] SHAPES = {
+            "h", "v", "ul", "ur", "dl", "dr", "tul", "tur", "tdl", "tdr", "cross"
+    };
+
     private static final Map<Integer, Integer> CONTROL_SLOTS = Map.of(
             48, 12, // Left
             49, 13, // Up
@@ -37,6 +46,8 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
             9,  21, // Sword (tree icon)
             45, 23  // Cauldron (reallocation)
     );
+
+    private static final Pattern NUMBER_PATTERN = Pattern.compile("(\\d+)");
 
     @Override
     public void onEnable() {
@@ -51,7 +62,6 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
         Inventory top = event.getInventory();
         if (!isSkillTreeGui(top)) return;
 
-        // Save player inventory once
         if (!savedInventories.containsKey(player.getUniqueId())) {
             PlayerInventory pinv = player.getInventory();
             ItemStack[] contents = new ItemStack[36];
@@ -72,6 +82,7 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
     @EventHandler
     public void onInventoryClose(InventoryCloseEvent event) {
         if (!(event.getPlayer() instanceof Player player)) return;
+        hiddenControls.remove(player.getUniqueId());
         ItemStack[] saved = savedInventories.remove(player.getUniqueId());
         if (saved != null) {
             PlayerInventory pinv = player.getInventory();
@@ -94,6 +105,10 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
             for (Map.Entry<Integer, Integer> entry : CONTROL_SLOTS.entrySet()) {
                 if (entry.getValue() == clickedBottom) {
                     int topSlot = entry.getKey();
+                    Map<Integer, ItemStack> hidden = hiddenControls.get(player.getUniqueId());
+                    if (hidden != null && hidden.containsKey(topSlot)) {
+                        top.setItem(topSlot, hidden.get(topSlot).clone());
+                    }
                     InventoryClickEvent forwarded = new InventoryClickEvent(
                             view, InventoryType.SlotType.CONTAINER, topSlot, event.getClick(), event.getAction()
                     );
@@ -121,20 +136,45 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
 
     private void moveControlsToBottom(Player player, Inventory top) {
         PlayerInventory pinv = player.getInventory();
+        Map<Integer, ItemStack> hidden = hiddenControls.computeIfAbsent(player.getUniqueId(), k -> new HashMap<>());
         for (Map.Entry<Integer, Integer> entry : CONTROL_SLOTS.entrySet()) {
-            ItemStack item = top.getItem(entry.getKey());
+            int topSlot = entry.getKey();
+            int bottomSlot = entry.getValue();
+            ItemStack item = top.getItem(topSlot);
             if (item != null && !item.getType().isAir()) {
-                pinv.setItem(entry.getValue(), item.clone());
-                top.setItem(entry.getKey(), null);
+                hidden.put(topSlot, item.clone());
+                ItemStack display = item.clone();
+                if (topSlot == 9 || topSlot == 45) {
+                    int pts = extractLastNumberFromLore(display);
+                    display.setAmount(Math.max(1, Math.min(64, pts)));
+                }
+                pinv.setItem(bottomSlot, display);
+                top.setItem(topSlot, null);
             }
         }
+    }
+
+    private int extractLastNumberFromLore(ItemStack item) {
+        if (!item.hasItemMeta()) return 1;
+        ItemMeta meta = item.getItemMeta();
+        List<Component> lore = meta.lore();
+        if (lore == null || lore.isEmpty()) return 1;
+        String lastLine = PlainTextComponentSerializer.plainText().serialize(lore.get(lore.size() - 1));
+        Matcher m = NUMBER_PATTERN.matcher(lastLine);
+        int sum = 0;
+        boolean found = false;
+        while (m.find()) {
+            found = true;
+            sum += Integer.parseInt(m.group(1));
+        }
+        return found ? sum : 1;
     }
 
     private boolean isSkillTreeGui(Inventory inv) {
         if (inv.getSize() != 54) return false;
         ItemStack realloc = inv.getItem(45);
         return (realloc != null && realloc.getType() == Material.CAULDRON)
-                || savedInventories.values().stream().anyMatch(v -> true) && inv.getHolder() != null && inv.getHolder().getClass().getName().contains("mmocore");
+                || (inv.getHolder() != null && inv.getHolder().getClass().getName().contains("mmocore"));
     }
 
     private boolean isUnlockedNode(ItemStack item) {
@@ -188,8 +228,7 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
                         || (l && c > 1 && litNode[r][c - 1])
                         || (rgt && c < 8 && litNode[r][c + 1]);
 
-                int cmd = (lit ? 2001 : 1001) + shapeIdx;
-                inv.setItem(r * 9 + c, createLineItem(cmd));
+                inv.setItem(r * 9 + c, createLineItem(shapeIdx, lit));
             }
         }
     }
@@ -214,14 +253,34 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
         return item.getItemMeta().getPersistentDataContainer().has(lineKey, PersistentDataType.BYTE);
     }
 
-    private ItemStack createLineItem(int customModelData) {
-        ItemStack item = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+    private ItemStack createLineItem(int shapeIdx, boolean lit) {
+        String id = "ff14_ui:tree_line_" + SHAPES[shapeIdx] + "_" + (lit ? "lit" : "dark");
+        ItemStack item = getItemsAdderItem(id);
+        if (item == null) {
+            item = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+            ItemMeta fallbackMeta = item.getItemMeta();
+            fallbackMeta.setCustomModelData((lit ? 2001 : 1001) + shapeIdx);
+            item.setItemMeta(fallbackMeta);
+        }
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.empty());
-        meta.setCustomModelData(customModelData);
         meta.setHideTooltip(true);
         meta.getPersistentDataContainer().set(lineKey, PersistentDataType.BYTE, (byte) 1);
         item.setItemMeta(meta);
         return item;
+    }
+
+    private ItemStack getItemsAdderItem(String namespacedId) {
+        try {
+            Class<?> csClass = Class.forName("dev.lone.itemsadder.api.CustomStack");
+            Method getInstance = csClass.getMethod("getInstance", String.class);
+            Object stack = getInstance.invoke(null, namespacedId);
+            if (stack != null) {
+                Method getItemStack = csClass.getMethod("getItemStack");
+                return (ItemStack) getItemStack.invoke(stack);
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 }
