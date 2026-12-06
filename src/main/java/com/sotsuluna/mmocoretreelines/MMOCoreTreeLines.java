@@ -300,8 +300,17 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
             }
             dest = target.getLocation().add(0.5, 0.0, 0.5);
         } else {
-            player.sendActionBar(Component.text("§cワープ先の地面が見つかりません"));
-            return true;
+            // Aiming at air: step forward maxRange and snap down to ground if within 5 blocks
+            Location airEnd = eye.clone().add(eye.getDirection().normalize().multiply(maxRange));
+            Block b = airEnd.getBlock();
+            for (int dy = 0; dy <= 5; dy++) {
+                Block candidate = b.getRelative(0, -dy, 0);
+                if (!candidate.getRelative(BlockFace.DOWN).isPassable() && isSafeStanding(candidate)) {
+                    b = candidate;
+                    break;
+                }
+            }
+            dest = b.getLocation().add(0.5, 0.0, 0.5);
         }
 
         dest.setYaw(eye.getYaw());
