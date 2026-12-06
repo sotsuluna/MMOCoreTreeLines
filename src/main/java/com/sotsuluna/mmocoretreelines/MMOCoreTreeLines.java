@@ -5,24 +5,32 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.lang.reflect.Method;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MMOCoreTreeLines extends JavaPlugin implements Listener {
 
     private NamespacedKey lineKey;
+    private final Map<UUID, ItemStack[]> savedInventories = new HashMap<>();
 
     private static final String[] SHAPES = {
             "h", "v", "ul", "ur", "dl", "dr", "tul", "tur", "tdl", "tdr", "cross"
@@ -37,11 +45,53 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
         getLogger().info("MMOCoreTreeLines enabled.");
     }
 
+    @Override
+    public void onDisable() {
+        for (UUID uuid : List.copyOf(savedInventories.keySet())) {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p != null) restoreInventory(p);
+        }
+        savedInventories.clear();
+    }
+
     @EventHandler
     public void onInventoryOpen(InventoryOpenEvent event) {
+        if (!(event.getPlayer() instanceof Player player)) return;
         Inventory top = event.getInventory();
         if (isSkillTreeGui(top)) {
+            if (!savedInventories.containsKey(player.getUniqueId())) {
+                PlayerInventory pinv = player.getInventory();
+                ItemStack[] contents = new ItemStack[36];
+                for (int i = 0; i < 36; i++) {
+                    ItemStack it = pinv.getItem(i);
+                    contents[i] = it != null ? it.clone() : null;
+                    pinv.setItem(i, null);
+                }
+                savedInventories.put(player.getUniqueId(), contents);
+            }
             Bukkit.getScheduler().runTask(this, () -> refreshGui(top));
+        }
+    }
+
+    @EventHandler
+    public void onInventoryClose(InventoryCloseEvent event) {
+        if (event.getPlayer() instanceof Player player) {
+            restoreInventory(player);
+        }
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        restoreInventory(event.getPlayer());
+    }
+
+    private void restoreInventory(Player player) {
+        ItemStack[] saved = savedInventories.remove(player.getUniqueId());
+        if (saved != null) {
+            PlayerInventory pinv = player.getInventory();
+            for (int i = 0; i < 36; i++) {
+                pinv.setItem(i, saved[i]);
+            }
         }
     }
 
