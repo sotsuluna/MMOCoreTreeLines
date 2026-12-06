@@ -113,6 +113,7 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
                             view, InventoryType.SlotType.CONTAINER, topSlot, event.getClick(), event.getAction()
                     );
                     Bukkit.getPluginManager().callEvent(forwarded);
+                    top.setItem(topSlot, null);
                     Bukkit.getScheduler().runTask(this, () -> {
                         moveControlsToBottom(player, top);
                         updateTreeLines(top);
