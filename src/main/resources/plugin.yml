@@ -8,3 +8,7 @@ commands:
   safewarp:
     description: Safely teleports a player to the block they are looking at.
     permission: mmocoretreelines.safewarp
+  treelines:
+    description: Reloads MMOCoreTreeLines.
+    usage: /treelines reload
+    permission: mmocoretreelines.admin

@@ -249,6 +249,20 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("treelines")) {
+            if (args.length > 0 && args[0].equalsIgnoreCase("reload")) {
+                reloadConfig();
+                for (UUID uuid : List.copyOf(savedInventories.keySet())) {
+                    Player p = Bukkit.getPlayer(uuid);
+                    if (p != null) restoreInventory(p);
+                }
+                savedInventories.clear();
+                sender.sendMessage(Component.text("MMOCoreTreeLines reloaded."));
+                return true;
+            }
+            sender.sendMessage(Component.text("Usage: /treelines reload"));
+            return true;
+        }
         if (!command.getName().equalsIgnoreCase("safewarp")) return false;
         if (args.length < 2) return true;
 
