@@ -1,0 +1,6 @@
+name: MMOCoreTreeLines
+version: 1.0.0
+main: com.sotsuluna.mmocoretreelines.MMOCoreTreeLines
+api-version: '1.21'
+depend: [MMOCore]
+description: Dynamically renders connecting line items in MMOCore skill tree GUIs when scrolling.
