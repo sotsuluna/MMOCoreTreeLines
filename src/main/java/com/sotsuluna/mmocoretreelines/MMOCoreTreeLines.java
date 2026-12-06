@@ -74,7 +74,9 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
         for (int r = 0; r < 5; r++) {
             for (int c = 1; c < 9; c++) {
                 if (hasNode[r][c]) continue;
-                boolean horiz = (c - 1 >= 1 && c + 1 < 9 && hasNode[r][c - 1] && hasNode[r][c + 1]);
+                boolean horiz = (c - 1 >= 1 && c + 1 < 9 && hasNode[r][c - 1] && hasNode[r][c + 1])
+                        || (c == 8 && hasNode[r][7] && (hasNode[r][5] || hasNode[r][3] || hasNode[r][1]))
+                        || (c == 1 && hasNode[r][2] && (hasNode[r][4] || hasNode[r][6] || hasNode[r][8]));
                 boolean vert = (r - 1 >= 0 && r + 1 < 5 && hasNode[r - 1][c] && hasNode[r + 1][c]);
                 if (horiz || vert) {
                     inv.setItem(r * 9 + c, createLineItem(horiz ? 1001 : 1002));
