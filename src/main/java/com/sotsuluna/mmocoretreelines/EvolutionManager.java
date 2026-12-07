@@ -195,8 +195,15 @@ public final class EvolutionManager {
     }
 
     public void revokeEvolutionRight(Player player, String classIdOrAll) {
+        revokeEvolutionRight(player, classIdOrAll, true);
+    }
+
+    public void revokeEvolutionRight(Player player, String classIdOrAll, boolean clearTrialOnEmpty) {
         if ("all".equalsIgnoreCase(classIdOrAll)) {
             saveEvolutionRights(player, Set.of());
+            if (clearTrialOnEmpty) {
+                clearBetonQuestTrialState(player);
+            }
             return;
         }
         Set<String> rights = new LinkedHashSet<>(getEvolutionRights(player));
@@ -204,6 +211,27 @@ public final class EvolutionManager {
             rights.remove(classIdOrAll.toUpperCase(Locale.ROOT));
         }
         saveEvolutionRights(player, rights);
+        if (clearTrialOnEmpty && rights.isEmpty()) {
+            clearBetonQuestTrialState(player);
+        }
+    }
+
+    public void clearBetonQuestTrialState(Player player) {
+        if (player == null || !Bukkit.getPluginManager().isPluginEnabled("BetonQuest")) {
+            return;
+        }
+        Runnable task = () -> {
+            String name = player.getName();
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "bq tags " + name + " del evolution_test.evo_trial_cleared");
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "bq tags " + name + " del evolution_test.evo_trial_started");
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "bq tags " + name + " del evolution_test.evo_trial_mob_done");
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "bq objectives " + name + " del evolution_test.kill_zombie_trial");
+        };
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+        } else {
+            Bukkit.getScheduler().runTask(plugin, task);
+        }
     }
 
     public String getStoredOriginClass(Player player) {
@@ -405,7 +433,7 @@ public final class EvolutionManager {
         pdc.set(originClassKey, PersistentDataType.STRING, originId);
         pdc.set(originLevelKey, PersistentDataType.INTEGER, originLvl);
         pdc.set(advClassKey, PersistentDataType.STRING, targetId);
-        revokeEvolutionRight(player, targetId);
+        revokeEvolutionRight(player, targetId, false);
 
         // Switch class via SavedClassInformation starting at Lv.1
         SavedClassInformation freshInfo = new SavedClassInformation(MMOCore.plugin.playerDataManager.getDefaultData());
@@ -450,6 +478,7 @@ public final class EvolutionManager {
         pdc.remove(originClassKey);
         pdc.remove(originLevelKey);
         pdc.remove(advClassKey);
+        clearBetonQuestTrialState(target);
 
         PlayerClass resetClass = null;
         if (overrideClassArg != null && !overrideClassArg.isEmpty()) {
@@ -500,18 +529,17 @@ public final class EvolutionManager {
         for (String id : branchIds) {
             BranchInfo info = BRANCH_INFO.get(id);
             if (info == null) continue;
-            boolean unlocked = rights.contains(id);
-            if (unlocked) unlockedCount++;
+            if (!rights.contains(id)) continue;
+            unlockedCount++;
             boolean isMana = info.resourceLabel().contains("MP");
             String resLabel = isMana ? "最大マナ (MP)" : "最大スタミナ";
             String resVal = formatStat(stats.getOrDefault(isMana ? "MAX_MANA" : "MAX_STAMINA", 20.0));
-            cards.append("<div class=\"card").append(unlocked ? "" : " locked").append("\" style=\"--accent: ")
+            cards.append("<div class=\"card\" style=\"--accent: ")
                     .append(info.accent()).append(";\">")
                     .append("<div class=\"c-top\">")
                     .append("<span class=\"c-role\">").append(escHtml(info.role())).append("</span>")
-                    .append("<span class=\"c-status ").append(unlocked ? "unlocked" : "locked").append("\">")
-                    .append(unlocked ? "✓ 進化可能" : "🔒 未解放")
-                    .append("</span></div>")
+                    .append("<span class=\"c-status unlocked\">✓ 進化可能</span>")
+                    .append("</div>")
                     .append("<div class=\"c-name\">").append(escHtml(info.jpName())).append("</div>")
                     .append("<div class=\"c-desc\">").append(escHtml(info.desc())).append("</div>")
                     .append("<div class=\"c-stats\">")
@@ -520,18 +548,21 @@ public final class EvolutionManager {
                     .append("<div class=\"st\"><span>攻撃速度 (1.5x)</span><b>").append(aspd).append("</b></div>")
                     .append("<div class=\"st\"><span>移動速度 (1.0x)</span><b>").append(spd).append("</b></div>")
                     .append("<div class=\"st\"><span>").append(resLabel).append(" (1.5x)</span><b>").append(resVal).append("</b></div>")
+                    .append("</div>")
+                    .append("<a class=\"btn-evo\" data-command=\"evoexec ").append(info.id())
+                    .append("\" data-close>この上位職に進化する</a>")
                     .append("</div>");
-            if (unlocked) {
-                cards.append("<a class=\"btn-evo\" data-command=\"evoexec ").append(info.id())
-                        .append("\" data-close>この上位職に進化する</a>");
-            } else {
-                cards.append("<div class=\"btn-locked\">🔒 進化権がありません</div>");
-            }
-            cards.append("</div>");
+        }
+
+        if (unlockedCount == 0) {
+            cards.append("<div class=\"empty-state\">")
+                    .append("<div class=\"empty-title\">進化可能な上位職がまだ解放されていません</div>")
+                    .append("<div class=\"empty-desc\">「進化の試練官」から試練を受け、上位職への進化権を獲得してください。</div>")
+                    .append("</div>");
         }
 
         String noticeText = unlockedCount == 0
-                ? "※ 現在いずれの上位職の進化権も持っていません。各上位職のクエスト等で進化権を取得してください。"
+                ? "※ 進化権を獲得すると、ここに進化可能な上位職が表示されます。"
                 : "※ 一度上位職へ進化すると通常の /class によるやり直しはできません（最大Lv.1000）。進化時に使用した進化権は消費されます。";
 
         return """
@@ -580,9 +611,10 @@ public final class EvolutionManager {
     background: #131826; border-left: 3px solid #ffd56b;
     padding: 7px 12px;
   }
-  .cards { display: flex; gap: 12px; }
+  .cards { display: flex; gap: 12px; justify-content: center; }
   .card {
     flex: 1;
+    max-width: 300px;
     background: #131826;
     border: 2px solid #2e3c5c;
     border-top: 4px solid var(--accent, #7be3ff);
@@ -590,6 +622,17 @@ public final class EvolutionManager {
     padding: 14px;
     display: flex; flex-direction: column; gap: 8px;
   }
+  .empty-state {
+    width: 100%;
+    background: #131826;
+    border: 2px dashed #35476b;
+    border-radius: 6px;
+    padding: 42px 24px;
+    text-align: center;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .empty-title { font-size: 18px; color: #ffd56b; }
+  .empty-desc { font-size: 13px; color: #b8c7eb; }
   .card.locked {
     background: #0f131d;
     border-color: #202738;

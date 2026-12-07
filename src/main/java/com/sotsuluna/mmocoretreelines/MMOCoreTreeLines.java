@@ -58,7 +58,7 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
             evolutionManager.applyEvolutionStats(p);
         }
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
-            new RpgHudExpansion(this).register();
+            new RpgHudExpansion(this, evolutionManager).register();
             getLogger().info("Registered RpgHudExpansion with PlaceholderAPI.");
         }
         getLogger().info("MMOCoreTreeLines enabled.");
