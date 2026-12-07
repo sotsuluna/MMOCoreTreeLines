@@ -389,9 +389,9 @@ function draw() {
     for (let j = i + 1; j < NODES.length; j++) {
       const a = NODES[i], b = NODES[j];
       const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
-      if ((dx === 2 && dy === 0) || (dx === 0 && dy === 2) || (dx <= 1 && dy <= 1)) {
+      if ((dx === 2 && dy === 0) || (dx === 0 && dy === 2)) {
         const pa = nodePos(a), pb = nodePos(b);
-        const lit = a.lvl > 0 && b.lvl > 0;
+        const lit = (a.lvl > 0 || a.root) && (b.lvl > 0 || b.root) && (a.lvl > 0 || b.lvl > 0);
         ctx.strokeStyle = lit ? "#4bdcff" : "#2f3c57";
         ctx.lineWidth = lit ? 5 : 4;
         ctx.beginPath();
