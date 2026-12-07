@@ -23,7 +23,7 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
     private static final int HP_BAR_WIDTH = 81;
     private static final int RIGHT_BAR_WIDTH = 74;
     private static final int GLYPH_WIDTH = 4;
-    private static final int GLYPH_ADVANCE = GLYPH_WIDTH + 1;
+    private static final int GLYPH_GAP = 1;
     private static final int SHIELD_WIDTH = 9;
     private static final int SHIELD_GAP = 2;
     private static final int STAMINA_SHIELD_GAP = 4;
@@ -202,7 +202,7 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
             int shieldX = RIGHT_BAR_LEFT_X + RIGHT_BAR_WIDTH + STAMINA_SHIELD_GAP;
             cursor = appendMove(player, sb, cursor, shieldX);
             sb.append(shield);
-            cursor += SHIELD_WIDTH + 1;
+            cursor += SHIELD_WIDTH;
 
             String armorText = String.valueOf(Math.max(0L, Math.round(s.armor())));
             String armorDigits = renderDigits(player, armorText, "hud_bot_");
@@ -210,7 +210,7 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
                 int digitsX = shieldX + SHIELD_WIDTH + SHIELD_GAP;
                 cursor = appendMove(player, sb, cursor, digitsX);
                 sb.append(armorDigits);
-                cursor += armorText.length() * GLYPH_ADVANCE;
+                cursor += digitsTotalWidth(armorText.length());
             }
         }
 
@@ -224,15 +224,15 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
                             String text, String digitPrefix) {
         cursor = appendMove(player, sb, cursor, barLeftX);
         sb.append(barGlyph);
-        cursor += barWidth + 1;
+        cursor += barWidth;
 
         String digits = renderDigits(player, text, digitPrefix);
         if (!digits.isEmpty()) {
-            int n = text.length();
-            int startX = barLeftX + (barWidth - digitsTotalWidth(n)) / 2;
+            int digitsWidth = digitsTotalWidth(text.length());
+            int startX = barLeftX + (barWidth - digitsWidth) / 2;
             cursor = appendMove(player, sb, cursor, startX);
             sb.append(digits);
-            cursor += n * GLYPH_ADVANCE;
+            cursor += digitsWidth;
         }
         return cursor;
     }
@@ -266,8 +266,7 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
         sb.append(shield);
         String digits = renderDigits(player, armorText, "hud_bot_");
         if (!digits.isEmpty()) {
-            // shield advances SHIELD_WIDTH + 1; move back 1 so visual gap equals SHIELD_GAP
-            sb.append(offsetPixels(player, SHIELD_GAP - 1));
+            sb.append(offsetPixels(player, SHIELD_GAP));
             sb.append(digits);
         }
         return sb.toString();
@@ -277,11 +276,13 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
         if (charCount <= 0) {
             return 0;
         }
-        return charCount * GLYPH_ADVANCE - 1;
+        return charCount * GLYPH_WIDTH + (charCount - 1) * GLYPH_GAP;
     }
 
     private String renderDigits(OfflinePlayer player, String text, String digitPrefix) {
+        String gap = offsetPixels(player, GLYPH_GAP);
         StringBuilder sb = new StringBuilder();
+        boolean first = true;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             String suffix;
@@ -296,7 +297,11 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
             if (glyph.isEmpty()) {
                 return "";
             }
+            if (!first) {
+                sb.append(gap);
+            }
             sb.append(glyph);
+            first = false;
         }
         return sb.toString();
     }
