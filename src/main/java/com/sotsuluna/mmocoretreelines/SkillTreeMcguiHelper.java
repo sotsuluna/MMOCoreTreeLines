@@ -216,7 +216,7 @@ public class SkillTreeMcguiHelper {
         if (tree != null) {
             for (SkillTreeNode n : tree.getNodes()) {
                 int lvl = data.getNodeLevel(n);
-                if (lvl > 0 && !(n.getCoordinates().getX() == 0 && n.getCoordinates().getY() == 0)) {
+                if (lvl > 0) {
                     spent += lvl * Math.max(1, n.getPointConsumption());
                 }
             }
