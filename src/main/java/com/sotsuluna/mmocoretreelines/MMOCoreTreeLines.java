@@ -45,6 +45,7 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
 
     @Override
     public void onEnable() {
+        saveDefaultConfig();
         evolutionManager = new EvolutionManager(this);
         Bukkit.getPluginManager().registerEvents(this, this);
         registerClassChangeListener();

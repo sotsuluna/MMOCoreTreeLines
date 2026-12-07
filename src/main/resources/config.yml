@@ -1,0 +1,20 @@
+# MMOCoreTreeLines 設定ファイル
+
+evolution:
+  # 進化前の「その時点のレベル」のステータスに対する基本倍率
+  default-multiplier: 1.5
+
+  # ステータスごとの倍率上書き（未指定のステータスは default-multiplier が使われます）
+  stat-multipliers:
+    MOVEMENT_SPEED: 1.0
+    # MAX_HEALTH: 1.5
+    # ATTACK_DAMAGE: 1.5
+    # ATTACK_SPEED: 1.5
+    # MAX_STAMINA: 1.5
+    # MAX_MANA: 1.5
+
+  # 上位職ごとの個別上書き（任意・必要な場合のみコメント解除して使用）
+  # class-multipliers:
+  #   HEAVY_KNIGHT:
+  #     MAX_HEALTH: 1.8
+  #     MOVEMENT_SPEED: 0.95

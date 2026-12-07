@@ -180,10 +180,19 @@ public final class EvolutionManager {
             } else {
                 originVal = originClass.calculateBaseStat(stat, originLevel);
             }
-            double mult = stat.equals("MOVEMENT_SPEED") ? 1.0 : 1.5;
+            double mult = getStatMultiplier(stat);
             targets.put(stat, originVal * mult);
         }
         return targets;
+    }
+
+    private double getStatMultiplier(String stat) {
+        org.bukkit.configuration.file.FileConfiguration cfg = plugin.getConfig();
+        String upper = stat.toUpperCase(Locale.ROOT);
+        if (cfg.contains("evolution.stat-multipliers." + upper)) {
+            return cfg.getDouble("evolution.stat-multipliers." + upper, 1.5);
+        }
+        return cfg.getDouble("evolution.default-multiplier", upper.equals("MOVEMENT_SPEED") ? 1.0 : 1.5);
     }
 
     /**
