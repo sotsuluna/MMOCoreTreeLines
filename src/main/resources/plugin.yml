@@ -1,9 +1,9 @@
 name: MMOCoreTreeLines
-version: 1.0.2
+version: 1.1.0
 main: com.sotsuluna.mmocoretreelines.MMOCoreTreeLines
 api-version: '1.21'
-depend: [MMOCore]
-description: MCGUI interactive skill tree bridge, starter weapon granter for MMOCore.
+depend: [MMOCore, MythicLib]
+description: MCGUI interactive skill tree bridge, starter weapon granter, and advanced class evolution system for MMOCore.
 commands:
   treelines:
     description: Reloads MMOCoreTreeLines.
@@ -15,3 +15,18 @@ commands:
     description: Upgrades a skill tree node.
   strealloc:
     description: Reallocates skill tree points.
+  evoright:
+    description: Grants, revokes, or checks class evolution rights.
+    usage: /evoright <grant|revoke|check> <player>
+    permission: mmocoretreelines.admin
+  evoopen:
+    description: Opens the MCGUI class evolution screen for a player.
+    usage: /evoopen <player>
+    permission: mmocoretreelines.admin
+  evoexec:
+    description: Executes class evolution for the calling player.
+    usage: /evoexec <classId>
+  evoreset:
+    description: Emergency admin reset for class evolution state and stats.
+    usage: /evoreset <player> [classId] [level]
+    permission: mmocoretreelines.admin

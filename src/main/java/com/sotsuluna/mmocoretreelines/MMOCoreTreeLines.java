@@ -1,22 +1,36 @@
 package com.sotsuluna.mmocoretreelines;
 
+import io.lumine.mythic.lib.api.event.SynchronizedDataLoadEvent;
+import net.Indyuce.mmocore.MMOCore;
+import net.Indyuce.mmocore.api.event.PlayerChangeClassEvent;
+import net.Indyuce.mmocore.api.player.PlayerData;
+import net.Indyuce.mmocore.api.player.profess.PlayerClass;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-
 import org.bukkit.NamespacedKey;
-
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
+import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
-public class MMOCoreTreeLines extends JavaPlugin implements Listener {
+public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabCompleter {
+
+    private EvolutionManager evolutionManager;
 
     private static final Map<String, String[]> STARTER_WEAPONS = Map.of(
             "GLADIATOR", new String[]{"SWORD", "STARTER_GLADIATOR_SWORD"},
@@ -31,8 +45,88 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
 
     @Override
     public void onEnable() {
+        evolutionManager = new EvolutionManager(this);
+        Bukkit.getPluginManager().registerEvents(this, this);
         registerClassChangeListener();
+        for (String cmd : List.of("evoright", "evoopen", "evoreset")) {
+            PluginCommand pc = getCommand(cmd);
+            if (pc != null) pc.setTabCompleter(this);
+        }
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            evolutionManager.applyEvolutionStats(p);
+        }
         getLogger().info("MMOCoreTreeLines enabled.");
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onClassChangeGuard(PlayerChangeClassEvent event) {
+        PlayerChangeClassEvent.Reason reason = event.getReason();
+        if (reason != PlayerChangeClassEvent.Reason.GUI
+                && reason != PlayerChangeClassEvent.Reason.COMMAND_SELECT) {
+            return;
+        }
+        PlayerData data = event.getData();
+        PlayerClass curClass = data.getProfess();
+        PlayerClass newClass = event.getNewClass();
+        boolean curAdv = curClass != null && EvolutionManager.isAdvancedClass(curClass.getId());
+        boolean newAdv = newClass != null && EvolutionManager.isAdvancedClass(newClass.getId());
+        if (curAdv || newAdv) {
+            event.setCancelled(true);
+            if (data.isOnline() && data.getPlayer() != null) {
+                data.getPlayer().sendMessage(Component.text("§c上位職への直接転職や元職へのやり直しはできません。"));
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onClassChangeAfter(PlayerChangeClassEvent event) {
+        PlayerData data = event.getData();
+        if (data.isOnline() && data.getPlayer() != null) {
+            Player p = data.getPlayer();
+            Bukkit.getScheduler().runTask(this, () -> evolutionManager.applyEvolutionStats(p));
+        }
+    }
+
+    @EventHandler
+    public void onSynchronizedDataLoad(SynchronizedDataLoadEvent event) {
+        if (event.getHolder() instanceof PlayerData data && data.isOnline()) {
+            Player p = data.getPlayer();
+            if (p != null) {
+                Bukkit.getScheduler().runTask(this, () -> evolutionManager.applyEvolutionStats(p));
+            }
+        }
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Player p = event.getPlayer();
+        Bukkit.getScheduler().runTaskLater(this, () -> evolutionManager.applyEvolutionStats(p), 10L);
+        Bukkit.getScheduler().runTaskLater(this, () -> evolutionManager.applyEvolutionStats(p), 30L);
+    }
+
+    @EventHandler
+    public void onPlayerRespawn(PlayerRespawnEvent event) {
+        Player p = event.getPlayer();
+        Bukkit.getScheduler().runTaskLater(this, () -> evolutionManager.applyEvolutionStats(p), 2L);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onPlayerCommandPreprocess(PlayerCommandPreprocessEvent event) {
+        Player p = event.getPlayer();
+        if (!PlayerData.has(p)) return;
+        PlayerData data = PlayerData.get(p);
+        if (data.getProfess() == null || !EvolutionManager.isAdvancedClass(data.getProfess().getId())) {
+            return;
+        }
+        String raw = event.getMessage().trim().toLowerCase(Locale.ROOT);
+        if (raw.equals("/class") || raw.startsWith("/class ")
+                || raw.equals("/c") || raw.startsWith("/c ")
+                || raw.equals("/mmocore:class") || raw.startsWith("/mmocore:class ")
+                || raw.equals("/mmocore:c") || raw.startsWith("/mmocore:c ")
+                || raw.startsWith("/mmocore class select")) {
+            event.setCancelled(true);
+            p.sendMessage(Component.text("§c上位職に進化後は通常のクラス変更（/class）は利用できません。"));
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -99,9 +193,63 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
             }
             return true;
         }
+        if (command.getName().equalsIgnoreCase("evoright")) {
+            return handleEvoRight(sender, args);
+        }
+        if (command.getName().equalsIgnoreCase("evoopen")) {
+            if (args.length < 1) {
+                sender.sendMessage(Component.text("§cUsage: /evoopen <player>"));
+                return true;
+            }
+            Player target = Bukkit.getPlayerExact(args[0]);
+            if (target == null) {
+                sender.sendMessage(Component.text("§cプレイヤーが見つかりません（オンラインである必要があります）: " + args[0]));
+                return true;
+            }
+            evolutionManager.openEvolutionGui(target);
+            return true;
+        }
+        if (command.getName().equalsIgnoreCase("evoexec")) {
+            if (!(sender instanceof Player p)) {
+                sender.sendMessage(Component.text("§cThis command can only be executed by a player."));
+                return true;
+            }
+            if (args.length < 1) {
+                p.sendMessage(Component.text("§cUsage: /evoexec <classId>"));
+                return true;
+            }
+            evolutionManager.executeEvolution(p, args[0]);
+            return true;
+        }
+        if (command.getName().equalsIgnoreCase("evoreset")) {
+            if (args.length < 1) {
+                sender.sendMessage(Component.text("§cUsage: /evoreset <player> [classId] [level]"));
+                return true;
+            }
+            Player target = Bukkit.getPlayerExact(args[0]);
+            if (target == null) {
+                sender.sendMessage(Component.text("§cプレイヤーが見つかりません（オンラインである必要があります）: " + args[0]));
+                return true;
+            }
+            String classArg = args.length >= 2 ? args[1] : null;
+            Integer levelArg = null;
+            if (args.length >= 3) {
+                try {
+                    levelArg = Integer.parseInt(args[2]);
+                } catch (NumberFormatException e) {
+                    sender.sendMessage(Component.text("§cレベルは数値で指定してください: " + args[2]));
+                    return true;
+                }
+            }
+            evolutionManager.resetEvolution(sender, target, classArg, levelArg);
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("treelines")) {
             if (args.length > 0 && args[0].equalsIgnoreCase("reload")) {
                 reloadConfig();
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    evolutionManager.applyEvolutionStats(p);
+                }
                 sender.sendMessage(Component.text("MMOCoreTreeLines reloaded."));
                 return true;
             }
@@ -109,5 +257,80 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
             return true;
         }
         return false;
+    }
+
+    private boolean handleEvoRight(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            sender.sendMessage(Component.text("§cUsage: /evoright <grant|revoke|check> <player>"));
+            return true;
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        Player target = Bukkit.getPlayerExact(args[1]);
+        if (target == null) {
+            sender.sendMessage(Component.text("§cプレイヤーが見つかりません（オンラインである必要があります）: " + args[1]));
+            return true;
+        }
+        switch (sub) {
+            case "grant" -> {
+                evolutionManager.grantEvolutionRight(target);
+                sender.sendMessage(Component.text("§a[EvoRight] " + target.getName() + " に進化権を付与しました。"));
+                target.sendMessage(Component.text("§6§l[進化] §e上位職への進化権を獲得しました！転職の導師に話しかけて進化できます。"));
+            }
+            case "revoke" -> {
+                evolutionManager.revokeEvolutionRight(target);
+                sender.sendMessage(Component.text("§e[EvoRight] " + target.getName() + " の進化権を剥奪しました。"));
+            }
+            case "check" -> {
+                boolean has = evolutionManager.hasEvolutionRight(target);
+                String curClass = PlayerData.has(target) ? PlayerData.get(target).getProfess().getId() : "N/A";
+                int curLvl = PlayerData.has(target) ? PlayerData.get(target).getLevel() : 0;
+                String origin = evolutionManager.getStoredOriginClass(target);
+                Integer originLvl = evolutionManager.getStoredOriginLevel(target);
+                String adv = evolutionManager.getStoredAdvClass(target);
+                sender.sendMessage(Component.text("§b[EvoRight] " + target.getName()
+                        + " | right=" + has
+                        + " | class=" + curClass + " (Lv." + curLvl + ")"
+                        + (origin != null ? " | evolvedFrom=" + origin + "@" + originLvl + "->" + adv : "")));
+            }
+            default -> sender.sendMessage(Component.text("§cUsage: /evoright <grant|revoke|check> <player>"));
+        }
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        String name = command.getName().toLowerCase(Locale.ROOT);
+        if (name.equals("evoright")) {
+            if (args.length == 1) {
+                return List.of("grant", "revoke", "check").stream()
+                        .filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
+            }
+            if (args.length == 2) return onlinePlayerNames(args[1]);
+        } else if (name.equals("evoopen")) {
+            if (args.length == 1) return onlinePlayerNames(args[0]);
+        } else if (name.equals("evoreset")) {
+            if (args.length == 1) return onlinePlayerNames(args[0]);
+            if (args.length == 2) {
+                List<String> ids = new ArrayList<>();
+                for (PlayerClass pc : MMOCore.plugin.classManager.getAll()) {
+                    if (pc.getId().toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT))) {
+                        ids.add(pc.getId());
+                    }
+                }
+                return ids;
+            }
+        }
+        return List.of();
+    }
+
+    private List<String> onlinePlayerNames(String prefix) {
+        List<String> list = new ArrayList<>();
+        String low = prefix.toLowerCase(Locale.ROOT);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.getName().toLowerCase(Locale.ROOT).startsWith(low)) {
+                list.add(p.getName());
+            }
+        }
+        return list;
     }
 }

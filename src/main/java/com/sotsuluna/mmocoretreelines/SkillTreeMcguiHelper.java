@@ -32,6 +32,9 @@ public class SkillTreeMcguiHelper {
         String className = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', data.getProfess().getName()));
 
         SkillTree tree = MMOCore.plugin.skillTreeManager.get(classId);
+        if (tree == null && data.getProfess() != null && !data.getProfess().getSkillTrees().isEmpty()) {
+            tree = data.getProfess().getSkillTrees().get(0);
+        }
         if (tree == null) {
             for (SkillTree t : MMOCore.plugin.skillTreeManager.getAll()) {
                 tree = t;
