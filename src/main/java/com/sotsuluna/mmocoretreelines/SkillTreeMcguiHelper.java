@@ -122,7 +122,7 @@ public class SkillTreeMcguiHelper {
             int x = n.getCoordinates().getX();
             int y = n.getCoordinates().getY();
             String icon = detectIcon(name + " " + lb);
-            boolean isRoot = (x == 0 && y == 0);
+            boolean isRoot = false;
 
             if (i > 0) nodesJson.append(",");
             nodesJson.append(String.format(
@@ -240,7 +240,7 @@ public class SkillTreeMcguiHelper {
     private static String buildHtml(String className, String treeId, int pts, int reallocPts, String nodesJson, String selId,
                                     String selName, String selLvl, String selLore, String panXArg, String panYArg, int stepPx) {
         String initPanX = (panXArg != null && !panXArg.isEmpty()) ? panXArg : "300";
-        String initPanY = (panYArg != null && !panYArg.isEmpty()) ? panYArg : "145";
+        String initPanY = (panYArg != null && !panYArg.isEmpty()) ? panYArg : "115";
         String tpl = """
 <!doctype html>
 <html lang="ja">
@@ -428,30 +428,40 @@ function draw() {
     }
   }
 
+  // Draw empty red start circle below (0,0) at (0, 2) connected upward to (0,0)
+  const startP = { x: panX, y: panY + 2 * STEP };
+  const centerNode = NODES.find(n => n.x === 0 && n.y === 0);
+  if (centerNode) {
+    const cp = nodePos(centerNode);
+    ctx.strokeStyle = centerNode.lvl > 0 ? "#4bdcff" : "#2f3c57";
+    ctx.lineWidth = centerNode.lvl > 0 ? 5 : 4;
+    ctx.beginPath();
+    ctx.moveTo(startP.x, startP.y);
+    ctx.lineTo(cp.x, cp.y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#5c1a24";
+  ctx.beginPath();
+  ctx.arc(startP.x, startP.y, 17, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#ff5268";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
   for (const n of NODES) {
     const p = nodePos(n);
     const isSel = n.id === selectedId;
     const isLit = n.lvl > 0;
     const isAvail = n.state === "UNLOCKABLE";
 
-    if (n.root) {
-      ctx.fillStyle = isLit ? "#7a1f2b" : "#4a161e";
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = isSel ? "#ffd56b" : "#ff5268";
-      ctx.lineWidth = isSel ? 3 : 2;
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = isLit ? "#19435e" : (isAvail ? "#2f2a1d" : "#1a2233");
-      ctx.fillRect(p.x - 18, p.y - 18, 36, 36);
+    ctx.fillStyle = isLit ? "#19435e" : (isAvail ? "#2f2a1d" : "#1a2233");
+    ctx.fillRect(p.x - 18, p.y - 18, 36, 36);
 
-      ctx.strokeStyle = isSel ? "#ffd56b" : (isLit ? "#5ee6ff" : (isAvail ? "#d4a64a" : "#3a4969"));
-      ctx.lineWidth = isSel ? 3 : 2;
-      ctx.strokeRect(p.x - 18, p.y - 18, 36, 36);
+    ctx.strokeStyle = isSel ? "#ffd56b" : (isLit ? "#5ee6ff" : (isAvail ? "#d4a64a" : "#3a4969"));
+    ctx.lineWidth = isSel ? 3 : 2;
+    ctx.strokeRect(p.x - 18, p.y - 18, 36, 36);
 
-      drawIcon(n.icon, p.x, p.y, isLit ? "#7be3ff" : (isAvail ? "#ffd56b" : "#8fa6cf"));
-    }
+    drawIcon(n.icon, p.x, p.y, isLit ? "#7be3ff" : (isAvail ? "#ffd56b" : "#8fa6cf"));
   }
 
   // Draw directional scroll buttons inside canvas edges
