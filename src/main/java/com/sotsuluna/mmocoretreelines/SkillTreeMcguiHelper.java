@@ -359,25 +359,38 @@ function draw() {
   const sel = NODES.find(x => x.id === selectedId);
   if (sel) {
     const rx = TREE_W + 18;
+    const maxW = cv.width - rx - 14;
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd56b";
-    ctx.font = "18px Minecraft, DotGothic16, monospace";
+    ctx.font = "18px DotGothic16, monospace";
     ctx.fillText(sel.name, rx, 36);
 
     ctx.strokeStyle = "#2b3e59";
     ctx.beginPath(); ctx.moveTo(rx, 48); ctx.lineTo(cv.width - 18, 48); ctx.stroke();
 
     ctx.fillStyle = "#7be3ff";
-    ctx.font = "15px Minecraft, DotGothic16, monospace";
+    ctx.font = "15px DotGothic16, monospace";
     ctx.fillText("レベル: " + sel.lvl + " / " + sel.max, rx, 74);
 
     ctx.fillStyle = "#d8e2f8";
-    ctx.font = "15px Minecraft, DotGothic16, monospace";
-    const lines = (sel.lore || "説明はありません。").split("\\n");
+    ctx.font = "15px DotGothic16, monospace";
+    const rawLines = (sel.lore || "説明はありません。").split("\\n");
     let ly = 110;
-    for (const line of lines) {
-      ctx.fillText(line, rx, ly);
-      ly += 24;
+    for (const raw of rawLines) {
+      let cur = "";
+      for (const ch of raw) {
+        if (ctx.measureText(cur + ch).width > maxW) {
+          ctx.fillText(cur, rx, ly);
+          ly += 22;
+          cur = ch;
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur) {
+        ctx.fillText(cur, rx, ly);
+        ly += 22;
+      }
     }
   }
 }
