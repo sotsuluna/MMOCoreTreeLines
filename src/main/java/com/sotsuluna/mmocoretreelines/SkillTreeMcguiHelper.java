@@ -168,34 +168,30 @@ public class SkillTreeMcguiHelper {
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     height: 100%; overflow: hidden;
-    font-family: Minecraft, "MisakiGothic2nd", "MisakiGothic", monospace;
+    font-family: Minecraft, "DotGothic16", monospace;
     background: transparent;
     color: #eef2ff;
     display: flex; align-items: center; justify-content: center;
   }
-  .shell {
+  .panel {
     width: 920px;
-    display: flex; gap: 12px; align-items: stretch;
-  }
-  .left-panel {
-    flex: 1;
     background: rgba(20, 26, 40, 0.95);
     border: 3px solid #0d1018;
     box-shadow: 0 0 0 2px #3a5678, 0 18px 45px rgba(0,0,0,0.75);
     border-radius: 6px;
-    padding: 14px 16px;
-    display: flex; flex-direction: column; gap: 10px;
+    padding: 16px 20px;
+    display: flex; flex-direction: column; gap: 12px;
   }
   .header {
     display: flex; justify-content: space-between; align-items: center;
     border-bottom: 2px solid #2b3e59; padding-bottom: 8px;
   }
-  .header h1 { font-size: 20px; color: #7be3ff; font-weight: 400; }
-  .header .hint { font-size: 13px; color: #8fa6cf; }
+  .header h1 { font-size: 22px; color: #7be3ff; font-weight: 400; }
+  .header .hint { font-size: 14px; color: #8fa6cf; }
 
   canvas {
     display: block;
-    width: 100%; height: 290px;
+    width: 880px; height: 310px;
     background: #111622;
     border: 2px solid #2b3e59;
     border-radius: 4px;
@@ -204,57 +200,37 @@ public class SkillTreeMcguiHelper {
   canvas:active { cursor: grabbing; }
 
   .bottom-bar {
-    display: flex; gap: 8px; align-items: center; justify-content: space-between;
+    display: flex; gap: 10px; align-items: center; justify-content: space-between;
   }
   .btn {
-    padding: 8px 14px; border-radius: 4px; font-size: 14px; text-decoration: none;
+    padding: 9px 18px; border-radius: 4px; font-size: 15px; text-decoration: none;
     color: #fff; cursor: pointer; border: 2px solid #0d1018; text-align: center;
-    font-family: Minecraft, "MisakiGothic2nd", "MisakiGothic", monospace;
+    font-family: Minecraft, "DotGothic16", monospace;
   }
   .btn-back { background: #9e2a3b; border-color: #4d131b; }
   .btn-back:hover { background: #c4374b; }
   .pill {
     background: #182236; border: 2px solid #354a6e; border-radius: 4px;
-    padding: 7px 12px; font-size: 14px; color: #ffd56b;
+    padding: 8px 14px; font-size: 15px; color: #ffd56b;
   }
   .btn-realloc { background: #6b4c24; border-color: #3d2a12; color: #ffd56b; }
   .btn-realloc:hover { background: #8a6230; }
-  .btn-use { background: #278a5b; border-color: #134a30; font-weight: bold; padding: 8px 20px; }
+  .btn-use { background: #278a5b; border-color: #134a30; padding: 9px 24px; }
   .btn-use:hover { background: #31ad72; }
-
-  .right-panel {
-    width: 260px;
-    background: rgba(20, 26, 40, 0.95);
-    border: 3px solid #0d1018;
-    box-shadow: 0 0 0 2px #3a5678, 0 18px 45px rgba(0,0,0,0.75);
-    border-radius: 6px;
-    padding: 16px;
-    display: flex; flex-direction: column; gap: 10px;
-  }
-  .r-title { font-size: 17px; color: #ffd56b; border-bottom: 2px solid #2b3e59; padding-bottom: 8px; }
-  .r-lvl { font-size: 14px; color: #7be3ff; }
-  .r-desc { font-size: 14px; color: #d8e2f8; line-height: 1.5; white-space: pre-wrap; flex: 1; }
 </style>
 </head>
 <body>
-<div class="shell">
-  <div class="left-panel">
-    <div class="header">
-      <h1>__CLASS_NAME__のスキルツリー</h1>
-      <div class="hint">ドラッグで自由にスクロール</div>
-    </div>
-    <canvas id="cv" width="600" height="290"></canvas>
-    <div class="bottom-bar">
-      <a class="btn btn-back" data-action="close" data-key="q">戻る</a>
-      <div class="pill">ポイント: __PTS__</div>
-      <a class="btn btn-realloc" id="btnRealloc">再分配 (__REALLOC__)</a>
-      <a class="btn btn-use" id="btnUse">ポイントを使用</a>
-    </div>
+<div class="panel">
+  <div class="header">
+    <h1>__CLASS_NAME__のスキルツリー</h1>
+    <div class="hint">ドラッグで自由にスクロール</div>
   </div>
-  <div class="right-panel">
-    <div class="r-title" id="rTitle">ノードを選択</div>
-    <div class="r-lvl" id="rLvl">アイコンをクリックすると詳細表示</div>
-    <div class="r-desc" id="rDesc">左のスキルツリーから強化したいノードをクリックしてください。</div>
+  <canvas id="cv" width="880" height="310"></canvas>
+  <div class="bottom-bar">
+    <a class="btn btn-back" data-action="close" data-key="q">戻る</a>
+    <div class="pill">ポイント: __PTS__</div>
+    <a class="btn btn-realloc" id="btnRealloc">再分配 (__REALLOC__)</a>
+    <a class="btn btn-use" id="btnUse">ポイントを使用</a>
   </div>
 </div>
 <script>
@@ -266,7 +242,8 @@ if (!selectedId && NODES.length > 0) selectedId = NODES[0].id;
 const cv = document.getElementById("cv");
 const ctx = cv.getContext("2d");
 
-let panX = cv.width / 2;
+const TREE_W = 590;
+let panX = TREE_W / 2;
 let panY = cv.height / 2;
 let dragging = false;
 let dragMoved = false;
@@ -311,15 +288,21 @@ function drawIcon(type, cx, cy, col) {
 function draw() {
   ctx.clearRect(0, 0, cv.width, cv.height);
 
+  // Left tree area (clipped)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, TREE_W, cv.height);
+  ctx.clip();
+
   ctx.strokeStyle = "#192133";
   ctx.lineWidth = 1;
   const gx = ((panX % 48) + 48) % 48;
   const gy = ((panY % 48) + 48) % 48;
-  for (let x = gx; x < cv.width; x += 48) {
+  for (let x = gx; x < TREE_W; x += 48) {
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cv.height); ctx.stroke();
   }
   for (let y = gy; y < cv.height; y += 48) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.width, y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(TREE_W, y); ctx.stroke();
   }
 
   for (let i = 0; i < NODES.length; i++) {
@@ -346,7 +329,6 @@ function draw() {
     const isAvail = n.state === "UNLOCKABLE";
 
     if (n.root) {
-      // Empty red circle at center root
       ctx.fillStyle = isLit ? "#7a1f2b" : "#4a161e";
       ctx.beginPath();
       ctx.arc(p.x, p.y, 18, 0, Math.PI * 2);
@@ -365,17 +347,43 @@ function draw() {
       drawIcon(n.icon, p.x, p.y, isLit ? "#7be3ff" : (isAvail ? "#ffd56b" : "#8fa6cf"));
     }
   }
-}
+  ctx.restore();
 
-function updateInfo() {
-  const n = NODES.find(x => x.id === selectedId);
-  if (!n) return;
-  document.getElementById("rTitle").textContent = n.name;
-  document.getElementById("rLvl").textContent = "レベル: " + n.lvl + " / " + n.max;
-  document.getElementById("rDesc").textContent = n.lore || "説明はありません。";
+  // Right info panel drawn directly on canvas
+  ctx.fillStyle = "#161d2e";
+  ctx.fillRect(TREE_W, 0, cv.width - TREE_W, cv.height);
+  ctx.strokeStyle = "#2b3e59";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(TREE_W, 0); ctx.lineTo(TREE_W, cv.height); ctx.stroke();
+
+  const sel = NODES.find(x => x.id === selectedId);
+  if (sel) {
+    const rx = TREE_W + 18;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ffd56b";
+    ctx.font = "18px Minecraft, DotGothic16, monospace";
+    ctx.fillText(sel.name, rx, 36);
+
+    ctx.strokeStyle = "#2b3e59";
+    ctx.beginPath(); ctx.moveTo(rx, 48); ctx.lineTo(cv.width - 18, 48); ctx.stroke();
+
+    ctx.fillStyle = "#7be3ff";
+    ctx.font = "15px Minecraft, DotGothic16, monospace";
+    ctx.fillText("レベル: " + sel.lvl + " / " + sel.max, rx, 74);
+
+    ctx.fillStyle = "#d8e2f8";
+    ctx.font = "15px Minecraft, DotGothic16, monospace";
+    const lines = (sel.lore || "説明はありません。").split("\\n");
+    let ly = 110;
+    for (const line of lines) {
+      ctx.fillText(line, rx, ly);
+      ly += 24;
+    }
+  }
 }
 
 cv.addEventListener("mousedown", e => {
+  if (e.offsetX > TREE_W) return;
   dragging = true;
   dragMoved = false;
   lastX = e.offsetX;
@@ -397,12 +405,11 @@ cv.addEventListener("mousemove", e => {
 cv.addEventListener("mouseup", e => {
   if (!dragging) return;
   dragging = false;
-  if (!dragMoved) {
+  if (!dragMoved && e.offsetX <= TREE_W) {
     for (const n of NODES) {
       const p = nodePos(n);
       if (Math.abs(e.offsetX - p.x) <= 20 && Math.abs(e.offsetY - p.y) <= 20) {
         selectedId = n.id;
-        updateInfo();
         draw();
         mcgui.sound("ui.button.click 0.5 1.2");
         break;
@@ -421,7 +428,6 @@ document.getElementById("btnRealloc").addEventListener("click", () => {
   mcgui.command("strealloc");
 });
 
-updateInfo();
 draw();
 </script>
 </body>
