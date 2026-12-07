@@ -10,6 +10,7 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Sound;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -38,6 +39,9 @@ public class SkillTreeMcguiHelper {
             return;
         }
 
+        File treeFile = new File("/opt/minecraft/plugins/MMOCore/skill-trees/" + tree.getId() + ".yml");
+        YamlConfiguration treeCfg = treeFile.exists() ? YamlConfiguration.loadConfiguration(treeFile) : null;
+
         int treePts = data.getSkillTreePoints(tree.getId());
         int globalPts = data.getSkillPoints();
         int totalPts = treePts + globalPts;
@@ -51,25 +55,39 @@ public class SkillTreeMcguiHelper {
             int maxLvl = n.getMaxLevel();
             NodeState state = data.getNodeState(n);
             String name = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', n.getName()));
-            String lore = "";
-            try {
-                List<String> lines = n.getLore(data);
-                if (lines != null && !lines.isEmpty()) {
-                    StringBuilder lb = new StringBuilder();
-                    for (String l : lines) {
-                        if (lb.length() > 0) lb.append("\\n");
-                        lb.append(esc(ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', l))));
-                    }
-                    lore = lb.toString();
+
+            StringBuilder lb = new StringBuilder();
+            if (treeCfg != null) {
+                List<String> cfgLore = treeCfg.getStringList("nodes." + n.getId() + ".lores." + lvl);
+                if (cfgLore.isEmpty()) {
+                    cfgLore = treeCfg.getStringList("nodes." + n.getId() + ".lores.0");
                 }
-            } catch (Exception ignored) {}
+                for (String l : cfgLore) {
+                    if (lb.length() > 0) lb.append("\\n");
+                    lb.append(esc(ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', l))));
+                }
+            }
+            if (lb.length() == 0) {
+                try {
+                    List<String> lines = n.getLore(data);
+                    if (lines != null) {
+                        for (String l : lines) {
+                            if (lb.length() > 0) lb.append("\\n");
+                            lb.append(esc(ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', l))));
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
 
             int x = n.getCoordinates().getX();
             int y = n.getCoordinates().getY();
+            String icon = detectIcon(name + " " + lb);
+            boolean isRoot = (x == 0 && y == 0);
+
             if (i > 0) nodesJson.append(",");
             nodesJson.append(String.format(
-                    "{\"id\":\"%s\",\"name\":\"%s\",\"x\":%d,\"y\":%d,\"lvl\":%d,\"max\":%d,\"state\":\"%s\",\"lore\":\"%s\"}",
-                    esc(n.getId()), esc(name), x, y, lvl, maxLvl, state.name(), lore
+                    "{\"id\":\"%s\",\"name\":\"%s\",\"x\":%d,\"y\":%d,\"lvl\":%d,\"max\":%d,\"state\":\"%s\",\"lore\":\"%s\",\"icon\":\"%s\",\"root\":%b}",
+                    esc(n.getId()), esc(name), x, y, lvl, maxLvl, state.name(), lb.toString(), icon, isRoot
             ));
         }
         nodesJson.append("]");
@@ -92,6 +110,15 @@ public class SkillTreeMcguiHelper {
         }
     }
 
+    private static String detectIcon(String text) {
+        if (text.contains("HP") || text.contains("体力") || text.contains("回復")) return "heart";
+        if (text.contains("攻撃") || text.contains("剣") || text.contains("物理") || text.contains("ダメ")) return "sword";
+        if (text.contains("耐性") || text.contains("防御") || text.contains("堅守") || text.contains("盾")) return "shield";
+        if (text.contains("魔法") || text.contains("MP")) return "magic";
+        if (text.contains("速度") || text.contains("クールダウン") || text.contains("クリティカル")) return "bolt";
+        return "star";
+    }
+
     public static void upgradeNode(JavaPlugin plugin, Player player, String treeId, String nodeId) {
         PlayerData data = PlayerData.get(player);
         SkillTree tree = MMOCore.plugin.skillTreeManager.get(treeId);
@@ -103,7 +130,7 @@ public class SkillTreeMcguiHelper {
         if (res == NodeIncrementResult.SUCCESS) {
             data.addNodeLevels(node, 1);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.4f);
-            player.sendMessage(Component.text("§a「" + ChatColor.stripColor(node.getName()) + "」を習得・強化しました！"));
+            player.sendMessage(Component.text("§a「" + ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', node.getName())) + "」を習得・強化しました！"));
         } else {
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
             player.sendMessage(Component.text("§cポイント不足または前提条件未達成のため強化できません。"));
@@ -138,11 +165,10 @@ public class SkillTreeMcguiHelper {
 <title>スキルツリー</title>
 <meta name="ui:overlay" content="none">
 <style>
-  @font-face { font-family: "DotJP"; src: url("misaki_gothic_2nd.ttf"); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     height: 100%; overflow: hidden;
-    font-family: Minecraft, "DotJP", monospace;
+    font-family: Minecraft, "MisakiGothic2nd", "MisakiGothic", monospace;
     background: transparent;
     color: #eef2ff;
     display: flex; align-items: center; justify-content: center;
@@ -183,7 +209,7 @@ public class SkillTreeMcguiHelper {
   .btn {
     padding: 8px 14px; border-radius: 4px; font-size: 14px; text-decoration: none;
     color: #fff; cursor: pointer; border: 2px solid #0d1018; text-align: center;
-    font-family: Minecraft, "DotJP", monospace;
+    font-family: Minecraft, "MisakiGothic2nd", "MisakiGothic", monospace;
   }
   .btn-back { background: #9e2a3b; border-color: #4d131b; }
   .btn-back:hover { background: #c4374b; }
@@ -247,7 +273,39 @@ let dragMoved = false;
 let lastX = 0, lastY = 0;
 
 function nodePos(n) {
-  return { x: panX + n.x * 46, y: panY + n.y * 46 };
+  return { x: panX + n.x * 48, y: panY + n.y * 48 };
+}
+
+function drawIcon(type, cx, cy, col) {
+  ctx.fillStyle = col;
+  ctx.strokeStyle = col;
+  if (type === "sword") {
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(cx - 8, cy + 8); ctx.lineTo(cx + 8, cy - 8); ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx - 7, cy + 2); ctx.lineTo(cx - 2, cy + 7); ctx.stroke();
+  } else if (type === "shield") {
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 7, cy - 7); ctx.lineTo(cx + 7, cy - 7);
+    ctx.lineTo(cx + 7, cy + 1); ctx.lineTo(cx, cy + 9);
+    ctx.lineTo(cx - 7, cy + 1); ctx.closePath(); ctx.stroke();
+  } else if (type === "heart") {
+    ctx.fillRect(cx - 7, cy - 5, 6, 5);
+    ctx.fillRect(cx + 1, cy - 5, 6, 5);
+    ctx.fillRect(cx - 5, cy, 10, 4);
+    ctx.fillRect(cx - 2, cy + 4, 4, 3);
+  } else if (type === "bolt") {
+    ctx.beginPath();
+    ctx.moveTo(cx + 2, cy - 9); ctx.lineTo(cx - 6, cy + 1); ctx.lineTo(cx, cy + 1);
+    ctx.lineTo(cx - 2, cy + 9); ctx.lineTo(cx + 6, cy - 1); ctx.lineTo(cx, cy - 1);
+    ctx.closePath(); ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 9); ctx.lineTo(cx + 3, cy - 3); ctx.lineTo(cx + 9, cy);
+    ctx.lineTo(cx + 3, cy + 3); ctx.lineTo(cx, cy + 9); ctx.lineTo(cx - 3, cy + 3);
+    ctx.lineTo(cx - 9, cy); ctx.lineTo(cx - 3, cy - 3); ctx.closePath(); ctx.fill();
+  }
 }
 
 function draw() {
@@ -255,12 +313,12 @@ function draw() {
 
   ctx.strokeStyle = "#192133";
   ctx.lineWidth = 1;
-  const gx = ((panX % 46) + 46) % 46;
-  const gy = ((panY % 46) + 46) % 46;
-  for (let x = gx; x < cv.width; x += 46) {
+  const gx = ((panX % 48) + 48) % 48;
+  const gy = ((panY % 48) + 48) % 48;
+  for (let x = gx; x < cv.width; x += 48) {
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cv.height); ctx.stroke();
   }
-  for (let y = gy; y < cv.height; y += 46) {
+  for (let y = gy; y < cv.height; y += 48) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.width, y); ctx.stroke();
   }
 
@@ -287,17 +345,25 @@ function draw() {
     const isLit = n.lvl > 0;
     const isAvail = n.state === "UNLOCKABLE";
 
-    ctx.fillStyle = isLit ? "#19435e" : (isAvail ? "#2f2a1d" : "#1a2233");
-    ctx.fillRect(p.x - 18, p.y - 18, 36, 36);
+    if (n.root) {
+      // Empty red circle at center root
+      ctx.fillStyle = isLit ? "#7a1f2b" : "#4a161e";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = isSel ? "#ffd56b" : "#ff5268";
+      ctx.lineWidth = isSel ? 3 : 2;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = isLit ? "#19435e" : (isAvail ? "#2f2a1d" : "#1a2233");
+      ctx.fillRect(p.x - 18, p.y - 18, 36, 36);
 
-    ctx.strokeStyle = isSel ? "#ffd56b" : (isLit ? "#5ee6ff" : (isAvail ? "#d4a64a" : "#3a4969"));
-    ctx.lineWidth = isSel ? 3 : 2;
-    ctx.strokeRect(p.x - 18, p.y - 18, 36, 36);
+      ctx.strokeStyle = isSel ? "#ffd56b" : (isLit ? "#5ee6ff" : (isAvail ? "#d4a64a" : "#3a4969"));
+      ctx.lineWidth = isSel ? 3 : 2;
+      ctx.strokeRect(p.x - 18, p.y - 18, 36, 36);
 
-    ctx.fillStyle = isLit ? "#7be3ff" : "#e2e8f8";
-    ctx.font = "14px Minecraft, DotJP, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(n.lvl + "/" + n.max, p.x, p.y + 5);
+      drawIcon(n.icon, p.x, p.y, isLit ? "#7be3ff" : (isAvail ? "#ffd56b" : "#8fa6cf"));
+    }
   }
 }
 
@@ -305,7 +371,7 @@ function updateInfo() {
   const n = NODES.find(x => x.id === selectedId);
   if (!n) return;
   document.getElementById("rTitle").textContent = n.name;
-  document.getElementById("rLvl").textContent = "レベル: " + n.lvl + " / " + n.max + " (" + n.state + ")";
+  document.getElementById("rLvl").textContent = "レベル: " + n.lvl + " / " + n.max;
   document.getElementById("rDesc").textContent = n.lore || "説明はありません。";
 }
 
