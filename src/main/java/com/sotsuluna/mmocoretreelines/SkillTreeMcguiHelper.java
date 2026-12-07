@@ -190,8 +190,9 @@ public class SkillTreeMcguiHelper {
             int rem = cost - useTree;
             if (rem > 0) data.giveSkillTreePoints("global", -rem);
             data.addNodeLevels(node, 1);
+            int newLvl = data.getNodeLevel(node);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.4f);
-            player.sendMessage(Component.text("§a「" + ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', node.getName())) + "」を習得・強化しました！"));
+            player.sendMessage(Component.text("§a「" + ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', node.getName())) + "」がレベル" + newLvl + "に強化されました！"));
             openFor(plugin, player, nodeId);
         } else {
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
@@ -207,7 +208,24 @@ public class SkillTreeMcguiHelper {
             player.sendMessage(Component.text("§c再分配ポイントが不足しています。"));
             return;
         }
+        String classId = data.getProfess().getId().toLowerCase();
+        SkillTree tree = MMOCore.plugin.skillTreeManager.get(classId);
+        int curTreePts = tree != null ? data.getSkillTreePoints(tree.getId()) : 0;
+        int curGlobalPts = data.getSkillTreePoints("global");
+        int spent = 0;
+        if (tree != null) {
+            for (SkillTreeNode n : tree.getNodes()) {
+                int lvl = data.getNodeLevel(n);
+                if (lvl > 0 && !(n.getCoordinates().getX() == 0 && n.getCoordinates().getY() == 0)) {
+                    spent += lvl * Math.max(1, n.getPointConsumption());
+                }
+            }
+        }
         data.clearSkillTrees();
+        if (tree != null) {
+            data.setSkillTreePoints(tree.getId(), curTreePts + spent);
+        }
+        data.setSkillTreePoints("global", curGlobalPts);
         data.setSkillTreeReallocationPoints(Math.max(0, before - 1));
         player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 0.7f, 1.2f);
         player.sendMessage(Component.text("§eスキルツリーを再分配しました！"));
