@@ -47,7 +47,7 @@ public class SkillTreeMcguiHelper {
         YamlConfiguration treeCfg = treeFile.exists() ? YamlConfiguration.loadConfiguration(treeFile) : null;
 
         int treePts = data.getSkillTreePoints(tree.getId());
-        int globalPts = data.getSkillPoints();
+        int globalPts = data.getSkillTreePoints("global");
         int totalPts = treePts + globalPts;
         int reallocPts = data.getSkillTreeReallocationPoints();
 
@@ -114,7 +114,8 @@ public class SkillTreeMcguiHelper {
 
             if (n.getId().equals(effectiveSelId)) {
                 selName = name;
-                selLvlText = "レベル: " + lvl + " / " + maxLvl;
+                int cost = Math.max(1, n.getPointConsumption());
+                selLvlText = "レベル: " + lvl + " / " + maxLvl + "  (消費ポイント: " + cost + ")";
                 selLoreText = lbHtml.length() > 0 ? lbHtml.toString() : "説明はありません。";
             }
 
@@ -187,7 +188,7 @@ public class SkillTreeMcguiHelper {
             int useTree = Math.min(treePts, cost);
             if (useTree > 0) data.giveSkillTreePoints(treeId, -useTree);
             int rem = cost - useTree;
-            if (rem > 0) data.giveSkillPoints(-rem);
+            if (rem > 0) data.giveSkillTreePoints("global", -rem);
             data.addNodeLevels(node, 1);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.4f);
             player.sendMessage(Component.text("§a「" + ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', node.getName())) + "」を習得・強化しました！"));
@@ -200,13 +201,14 @@ public class SkillTreeMcguiHelper {
 
     public static void reallocate(JavaPlugin plugin, Player player) {
         PlayerData data = PlayerData.get(player);
-        if (data.getSkillTreeReallocationPoints() <= 0) {
+        int before = data.getSkillTreeReallocationPoints();
+        if (before <= 0) {
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
             player.sendMessage(Component.text("§c再分配ポイントが不足しています。"));
             return;
         }
-        data.giveSkillTreeReallocationPoints(-1);
         data.clearSkillTrees();
+        data.setSkillTreeReallocationPoints(Math.max(0, before - 1));
         player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 0.7f, 1.2f);
         player.sendMessage(Component.text("§eスキルツリーを再分配しました！"));
         openFor(plugin, player, "");
