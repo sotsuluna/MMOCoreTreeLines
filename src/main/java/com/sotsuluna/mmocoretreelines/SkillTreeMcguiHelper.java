@@ -62,6 +62,21 @@ public class SkillTreeMcguiHelper {
             effectiveSelId = nodes.get(0).getId();
         }
 
+        // Normalize spacing so both 1-step (other classes) and 2-step (gladiator) trees render at 76px per node
+        int minStep = 2;
+        for (int i = 0; i < nodes.size(); i++) {
+            for (int j = i + 1; j < nodes.size(); j++) {
+                int dx = Math.abs(nodes.get(i).getCoordinates().getX() - nodes.get(j).getCoordinates().getX());
+                int dy = Math.abs(nodes.get(i).getCoordinates().getY() - nodes.get(j).getCoordinates().getY());
+                if (dx == 1 || dy == 1) {
+                    minStep = 1;
+                    break;
+                }
+            }
+            if (minStep == 1) break;
+        }
+        int stepPx = (minStep == 1) ? 76 : 38;
+
         for (int i = 0; i < nodes.size(); i++) {
             SkillTreeNode n = nodes.get(i);
             int lvl = data.getNodeLevel(n);
@@ -117,7 +132,7 @@ public class SkillTreeMcguiHelper {
         nodesJson.append("]");
 
         String pageName = "st_" + player.getUniqueId().toString().replace("-", "").substring(0, 8);
-        String html = buildHtml(className, tree.getId(), totalPts, reallocPts, nodesJson.toString(), effectiveSelId, selName, selLvlText, selLoreText, panXArg, panYArg);
+        String html = buildHtml(className, tree.getId(), totalPts, reallocPts, nodesJson.toString(), effectiveSelId, selName, selLvlText, selLoreText, panXArg, panYArg, stepPx);
 
         try {
             File dir = new File("/opt/minecraft/plugins/MCGUI/pages");
@@ -150,9 +165,14 @@ public class SkillTreeMcguiHelper {
         SkillTreeNode node = tree.getNode(nodeId);
         if (node == null) return;
 
+        if (data.getNodeLevel(node) >= node.getMaxLevel()) {
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 1.0f);
+            player.sendMessage(Component.text("§eこのノードはすでに最大レベルです！"));
+            return;
+        }
+
         NodeIncrementResult res = data.canIncrementNodeLevel(node);
         if (res != NodeIncrementResult.SUCCESS) {
-            // Auto-unlock root (0,0) for free if player tries to unlock an adjacent node
             for (SkillTreeNode n : tree.getNodes()) {
                 if (n.getCoordinates().getX() == 0 && n.getCoordinates().getY() == 0 && data.getNodeLevel(n) == 0) {
                     data.addNodeLevels(n, 1);
@@ -165,11 +185,11 @@ public class SkillTreeMcguiHelper {
             data.addNodeLevels(node, 1);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.4f);
             player.sendMessage(Component.text("§a「" + ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', node.getName())) + "」を習得・強化しました！"));
+            openFor(plugin, player, nodeId);
         } else {
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
-            player.sendMessage(Component.text("§cポイント不足または前提条件未達成のため強化できません。(" + res.name() + ")"));
+            player.sendMessage(Component.text("§cポイント不足または前提条件未達成のため強化できません。"));
         }
-        openFor(plugin, player, nodeId);
     }
 
     public static void reallocate(JavaPlugin plugin, Player player) {
@@ -191,7 +211,7 @@ public class SkillTreeMcguiHelper {
     }
 
     private static String buildHtml(String className, String treeId, int pts, int reallocPts, String nodesJson, String selId,
-                                    String selName, String selLvl, String selLore, String panXArg, String panYArg) {
+                                    String selName, String selLvl, String selLore, String panXArg, String panYArg, int stepPx) {
         String initPanX = (panXArg != null && !panXArg.isEmpty()) ? panXArg : "300";
         String initPanY = (panYArg != null && !panYArg.isEmpty()) ? panYArg : "145";
         String tpl = """
@@ -302,14 +322,21 @@ let selectedId = "__SEL_ID__";
 const cv = document.getElementById("cv");
 const ctx = cv.getContext("2d");
 
+const STEP = __STEP__;
 let panX = __PAN_X__;
 let panY = __PAN_Y__;
 let dragging = false;
-let dragMoved = false;
 let lastX = 0, lastY = 0;
 
+function getPos(e) {
+  return {
+    x: (e.offsetX !== undefined ? e.offsetX : (e.x !== undefined ? e.x : e.clientX)),
+    y: (e.offsetY !== undefined ? e.offsetY : (e.y !== undefined ? e.y : e.clientY))
+  };
+}
+
 function nodePos(n) {
-  return { x: panX + n.x * 48, y: panY + n.y * 48 };
+  return { x: panX + n.x * STEP, y: panY + n.y * STEP };
 }
 
 function drawIcon(type, cx, cy, col) {
@@ -403,38 +430,32 @@ function draw() {
 }
 
 cv.addEventListener("mousedown", e => {
+  const mp = getPos(e);
+  for (const n of NODES) {
+    const p = nodePos(n);
+    if (Math.abs(mp.x - p.x) <= 22 && Math.abs(mp.y - p.y) <= 22) {
+      mcgui.sound("ui.button.click 0.5 1.2");
+      mcgui.command("stopen " + n.id + " " + Math.round(panX) + " " + Math.round(panY));
+      return;
+    }
+  }
   dragging = true;
-  dragMoved = false;
-  lastX = e.offsetX;
-  lastY = e.offsetY;
+  lastX = mp.x;
+  lastY = mp.y;
 });
 
 cv.addEventListener("mousemove", e => {
   if (!dragging) return;
-  const dx = e.offsetX - lastX;
-  const dy = e.offsetY - lastY;
-  if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragMoved = true;
-  panX += dx;
-  panY += dy;
-  lastX = e.offsetX;
-  lastY = e.offsetY;
+  const mp = getPos(e);
+  panX += mp.x - lastX;
+  panY += mp.y - lastY;
+  lastX = mp.x;
+  lastY = mp.y;
   draw();
 });
 
-cv.addEventListener("mouseup", e => {
+cv.addEventListener("mouseup", () => {
   dragging = false;
-});
-
-cv.addEventListener("click", e => {
-  if (dragMoved || e.offsetX > TREE_W) return;
-  for (const n of NODES) {
-    const p = nodePos(n);
-    if (Math.abs(e.offsetX - p.x) <= 22 && Math.abs(e.offsetY - p.y) <= 22) {
-      mcgui.sound("ui.button.click 0.5 1.2");
-      mcgui.command("stopen " + n.id + " " + Math.round(panX) + " " + Math.round(panY));
-      break;
-    }
-  }
 });
 
 draw();
@@ -453,6 +474,7 @@ draw();
                 .replace("__SEL_LVL__", selLvl)
                 .replace("__SEL_LORE__", selLore)
                 .replace("__PAN_X__", initPanX)
-                .replace("__PAN_Y__", initPanY);
+                .replace("__PAN_Y__", initPanY)
+                .replace("__STEP__", java.lang.String.valueOf(stepPx));
     }
 }
