@@ -362,18 +362,18 @@ function draw() {
     const maxW = cv.width - rx - 14;
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd56b";
-    ctx.font = "18px DotGothic16, monospace";
+    ctx.font = "18px monospace";
     ctx.fillText(sel.name, rx, 36);
 
     ctx.strokeStyle = "#2b3e59";
     ctx.beginPath(); ctx.moveTo(rx, 48); ctx.lineTo(cv.width - 18, 48); ctx.stroke();
 
     ctx.fillStyle = "#7be3ff";
-    ctx.font = "15px DotGothic16, monospace";
+    ctx.font = "15px monospace";
     ctx.fillText("レベル: " + sel.lvl + " / " + sel.max, rx, 74);
 
     ctx.fillStyle = "#d8e2f8";
-    ctx.font = "15px DotGothic16, monospace";
+    ctx.font = "15px monospace";
     const rawLines = (sel.lore || "説明はありません。").split("\\n");
     let ly = 110;
     for (const raw of rawLines) {
