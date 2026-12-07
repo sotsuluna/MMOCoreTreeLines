@@ -248,6 +248,7 @@ public class SkillTreeMcguiHelper {
 <meta charset="utf-8">
 <title>スキルツリー</title>
 <meta name="ui:overlay" content="none">
+<meta name="ui:fps" content="20">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
@@ -325,7 +326,7 @@ public class SkillTreeMcguiHelper {
   <div class="left-panel">
     <div class="header">
       <h1>__CLASS_NAME__のスキルツリー</h1>
-      <div class="hint">ドラッグで自由にスクロール</div>
+      <div class="hint">WASDキー / 矢印ボタンで移動</div>
     </div>
     <canvas id="cv" width="600" height="290"></canvas>
     <div class="bottom-bar">
@@ -352,8 +353,6 @@ const ctx = cv.getContext("2d");
 const STEP = __STEP__;
 let panX = __PAN_X__;
 let panY = __PAN_Y__;
-let dragging = false;
-let lastX = 0, lastY = 0;
 
 function getPos(e) {
   return {
@@ -454,10 +453,44 @@ function draw() {
       drawIcon(n.icon, p.x, p.y, isLit ? "#7be3ff" : (isAvail ? "#ffd56b" : "#8fa6cf"));
     }
   }
+
+  // Draw directional scroll buttons inside canvas edges
+  drawNavBtn(300, 18, "up");
+  drawNavBtn(300, 272, "down");
+  drawNavBtn(18, 145, "left");
+  drawNavBtn(582, 145, "right");
+}
+
+function drawNavBtn(cx, cy, dir) {
+  ctx.fillStyle = "rgba(35, 45, 70, 0.85)";
+  ctx.fillRect(cx - 14, cy - 14, 28, 28);
+  ctx.strokeStyle = "#4e7ab5";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(cx - 14, cy - 14, 28, 28);
+  ctx.fillStyle = "#7be3ff";
+  ctx.beginPath();
+  if (dir === "up") {
+    ctx.moveTo(cx, cy - 6); ctx.lineTo(cx + 6, cy + 5); ctx.lineTo(cx - 6, cy + 5);
+  } else if (dir === "down") {
+    ctx.moveTo(cx, cy + 6); ctx.lineTo(cx + 6, cy - 5); ctx.lineTo(cx - 6, cy - 5);
+  } else if (dir === "left") {
+    ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 5, cy - 6); ctx.lineTo(cx + 5, cy + 6);
+  } else {
+    ctx.moveTo(cx + 6, cy); ctx.lineTo(cx - 5, cy - 6); ctx.lineTo(cx - 5, cy + 6);
+  }
+  ctx.closePath();
+  ctx.fill();
 }
 
 cv.addEventListener("mousedown", e => {
   const mp = getPos(e);
+  // Check nav buttons
+  if (Math.abs(mp.x - 300) <= 16 && Math.abs(mp.y - 18) <= 16) { panY += 48; draw(); return; }
+  if (Math.abs(mp.x - 300) <= 16 && Math.abs(mp.y - 272) <= 16) { panY -= 48; draw(); return; }
+  if (Math.abs(mp.x - 18) <= 16 && Math.abs(mp.y - 145) <= 16) { panX += 48; draw(); return; }
+  if (Math.abs(mp.x - 582) <= 16 && Math.abs(mp.y - 145) <= 16) { panX -= 48; draw(); return; }
+
+  // Check nodes
   for (const n of NODES) {
     const p = nodePos(n);
     if (Math.abs(mp.x - p.x) <= 22 && Math.abs(mp.y - p.y) <= 22) {
@@ -466,23 +499,18 @@ cv.addEventListener("mousedown", e => {
       return;
     }
   }
-  dragging = true;
-  lastX = mp.x;
-  lastY = mp.y;
-});
 
-cv.addEventListener("mousemove", e => {
-  if (!dragging) return;
-  const mp = getPos(e);
-  panX += mp.x - lastX;
-  panY += mp.y - lastY;
-  lastX = mp.x;
-  lastY = mp.y;
+  // Click empty space to pan toward clicked point
+  panX += (300 - mp.x) * 0.45;
+  panY += (145 - mp.y) * 0.45;
   draw();
 });
 
-cv.addEventListener("mouseup", () => {
-  dragging = false;
+document.addEventListener("keydown", e => {
+  if (e.key === "w" || e.key === "W") { panY += 36; draw(); }
+  else if (e.key === "s" || e.key === "S") { panY -= 36; draw(); }
+  else if (e.key === "a" || e.key === "A") { panX += 36; draw(); }
+  else if (e.key === "d" || e.key === "D") { panX -= 36; draw(); }
 });
 
 draw();
