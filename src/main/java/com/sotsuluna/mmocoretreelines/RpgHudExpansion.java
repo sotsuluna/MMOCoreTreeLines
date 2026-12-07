@@ -20,12 +20,15 @@ import java.util.Locale;
 public final class RpgHudExpansion extends PlaceholderExpansion {
 
     private static final int MAX_FRAME = 20;
-    private static final int BAR_WIDTH = 54;
+    private static final int HP_BAR_WIDTH = 81;
+    private static final int RIGHT_BAR_WIDTH = 74;
     private static final int GLYPH_WIDTH = 4;
-    private static final int GLYPH_GAP = 1;
+    private static final int GLYPH_ADVANCE = GLYPH_WIDTH + 1;
     private static final int SHIELD_WIDTH = 9;
     private static final int SHIELD_GAP = 2;
-    private static final int HOTBAR_GAP_WIDTH = 200; // 9px left margin + 182px hotbar + 9px right margin
+    private static final int STAMINA_SHIELD_GAP = 4;
+    private static final int HP_BAR_LEFT_X = -91;
+    private static final int RIGHT_BAR_LEFT_X = 100; // 91px hotbar half + 9px margin
 
     private final JavaPlugin plugin;
     private final EvolutionManager evolutionManager;
@@ -113,13 +116,13 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
             case "armor_text" -> String.valueOf(Math.max(0L, Math.round(s.armor())));
             case "hp_widget" -> buildBarWithOverlay(
                     offlinePlayer, "hp_bar_" + toFrame(s.hp(), s.maxHp()),
-                    formatPair(s.hp(), s.maxHp()), "hud_top_");
+                    HP_BAR_WIDTH, formatPair(s.hp(), s.maxHp()), "hud_hp_");
             case "mana_widget" -> buildBarWithOverlay(
                     offlinePlayer, "mana_bar_" + toFrame(s.mana(), s.maxMana()),
-                    formatPair(s.mana(), s.maxMana()), "hud_top_");
+                    RIGHT_BAR_WIDTH, formatPair(s.mana(), s.maxMana()), "hud_top_");
             case "stamina_widget" -> buildBarWithOverlay(
                     offlinePlayer, "stamina_bar_" + toFrame(s.stamina(), s.maxStamina()),
-                    formatPair(s.stamina(), s.maxStamina()), "hud_bot_");
+                    RIGHT_BAR_WIDTH, formatPair(s.stamina(), s.maxStamina()), "hud_bot_");
             case "armor_widget" -> buildArmorWidget(
                     offlinePlayer, String.valueOf(Math.max(0L, Math.round(s.armor()))));
             case "hud" -> buildFullHud(offlinePlayer, s);
@@ -173,66 +176,100 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
     }
 
     private String buildFullHud(OfflinePlayer player, HudStats s) {
-        String hpWidget = buildBarWithOverlay(
-                player, "hp_bar_" + toFrame(s.hp(), s.maxHp()),
-                formatPair(s.hp(), s.maxHp()), "hud_top_");
-        String armorWidget = buildArmorWidget(
-                player, String.valueOf(Math.max(0L, Math.round(s.armor()))));
-        String manaWidget = buildBarWithOverlay(
-                player, "mana_bar_" + toFrame(s.mana(), s.maxMana()),
-                formatPair(s.mana(), s.maxMana()), "hud_top_");
-        String staminaWidget = buildBarWithOverlay(
-                player, "stamina_bar_" + toFrame(s.stamina(), s.maxStamina()),
-                formatPair(s.stamina(), s.maxStamina()), "hud_bot_");
-
-        if (hpWidget.isEmpty() || manaWidget.isEmpty() || staminaWidget.isEmpty()) {
+        String hpBar = resolveFontImage(player, "hp_bar_" + toFrame(s.hp(), s.maxHp()));
+        String manaBar = resolveFontImage(player, "mana_bar_" + toFrame(s.mana(), s.maxMana()));
+        String staminaBar = resolveFontImage(player, "stamina_bar_" + toFrame(s.stamina(), s.maxStamina()));
+        if (hpBar.isEmpty() || manaBar.isEmpty() || staminaBar.isEmpty()) {
             return "";
         }
 
-        String backColumn = offsetPixels(player, -BAR_WIDTH);
-        String gapHotbar = offsetPixels(player, HOTBAR_GAP_WIDTH);
-        return hpWidget + backColumn + armorWidget + gapHotbar
-                + manaWidget + backColumn + staminaWidget;
+        StringBuilder sb = new StringBuilder();
+        int cursor = 0;
+
+        // HP bar above the XP bar on the left (symmetrical with vanilla hunger)
+        cursor = appendBarAt(player, sb, cursor, HP_BAR_LEFT_X, HP_BAR_WIDTH, hpBar,
+                formatPair(s.hp(), s.maxHp()), "hud_hp_");
+
+        // Mana and Stamina bars to the right of the hotbar
+        cursor = appendBarAt(player, sb, cursor, RIGHT_BAR_LEFT_X, RIGHT_BAR_WIDTH, manaBar,
+                formatPair(s.mana(), s.maxMana()), "hud_top_");
+        cursor = appendBarAt(player, sb, cursor, RIGHT_BAR_LEFT_X, RIGHT_BAR_WIDTH, staminaBar,
+                formatPair(s.stamina(), s.maxStamina()), "hud_bot_");
+
+        // Shield icon and armor value directly to the right of the stamina bar
+        String shield = resolveFontImage(player, "shield_icon");
+        if (!shield.isEmpty()) {
+            int shieldX = RIGHT_BAR_LEFT_X + RIGHT_BAR_WIDTH + STAMINA_SHIELD_GAP;
+            cursor = appendMove(player, sb, cursor, shieldX);
+            sb.append(shield);
+            cursor += SHIELD_WIDTH + 1;
+
+            String armorText = String.valueOf(Math.max(0L, Math.round(s.armor())));
+            String armorDigits = renderDigits(player, armorText, "hud_bot_");
+            if (!armorDigits.isEmpty()) {
+                int digitsX = shieldX + SHIELD_WIDTH + SHIELD_GAP;
+                cursor = appendMove(player, sb, cursor, digitsX);
+                sb.append(armorDigits);
+                cursor += armorText.length() * GLYPH_ADVANCE;
+            }
+        }
+
+        // Balance total string advance to 0 so Minecraft centers x=0 at screenWidth/2
+        appendMove(player, sb, cursor, 0);
+        return sb.toString();
+    }
+
+    private int appendBarAt(OfflinePlayer player, StringBuilder sb, int cursor,
+                            int barLeftX, int barWidth, String barGlyph,
+                            String text, String digitPrefix) {
+        cursor = appendMove(player, sb, cursor, barLeftX);
+        sb.append(barGlyph);
+        cursor += barWidth + 1;
+
+        String digits = renderDigits(player, text, digitPrefix);
+        if (!digits.isEmpty()) {
+            int n = text.length();
+            int startX = barLeftX + (barWidth - digitsTotalWidth(n)) / 2;
+            cursor = appendMove(player, sb, cursor, startX);
+            sb.append(digits);
+            cursor += n * GLYPH_ADVANCE;
+        }
+        return cursor;
+    }
+
+    private static int appendMove(OfflinePlayer player, StringBuilder sb, int fromX, int toX) {
+        int delta = toX - fromX;
+        if (delta != 0) {
+            sb.append(offsetPixels(player, delta));
+        }
+        return toX;
     }
 
     private String buildBarWithOverlay(OfflinePlayer player, String barImageId,
-                                       String text, String digitPrefix) {
+                                       int barWidth, String text, String digitPrefix) {
         String bar = resolveFontImage(player, barImageId);
         if (bar.isEmpty()) {
             return "";
         }
-        String digits = renderDigits(player, text, digitPrefix);
-        if (digits.isEmpty()) {
-            return bar;
-        }
-        int n = text.length();
-        int digitsWidth = digitsTotalWidth(n);
-        int startX = (BAR_WIDTH - digitsWidth) / 2;
-        int back = BAR_WIDTH - startX;
-        int forward = back - digitsWidth;
-        return bar + offsetPixels(player, -back) + digits + offsetPixels(player, forward);
+        StringBuilder sb = new StringBuilder();
+        int cursor = appendBarAt(player, sb, 0, 0, barWidth, bar, text, digitPrefix);
+        appendMove(player, sb, cursor, barWidth);
+        return sb.toString();
     }
 
     private String buildArmorWidget(OfflinePlayer player, String armorText) {
         String shield = resolveFontImage(player, "shield_icon");
-        String digits = renderDigits(player, armorText, "hud_bot_");
         if (shield.isEmpty()) {
-            return offsetPixels(player, BAR_WIDTH);
+            return "";
         }
-        int n = digits.isEmpty() ? 0 : armorText.length();
-        int digitsWidth = n > 0 ? digitsTotalWidth(n) : 0;
-        int contentWidth = SHIELD_WIDTH + (n > 0 ? SHIELD_GAP + digitsWidth : 0);
-        int padLeft = Math.max(0, (BAR_WIDTH - contentWidth) / 2);
-        int padRight = BAR_WIDTH - padLeft - contentWidth;
-
         StringBuilder sb = new StringBuilder();
-        sb.append(offsetPixels(player, padLeft));
         sb.append(shield);
-        if (n > 0) {
-            sb.append(offsetPixels(player, SHIELD_GAP));
+        String digits = renderDigits(player, armorText, "hud_bot_");
+        if (!digits.isEmpty()) {
+            // shield advances SHIELD_WIDTH + 1; move back 1 so visual gap equals SHIELD_GAP
+            sb.append(offsetPixels(player, SHIELD_GAP - 1));
             sb.append(digits);
         }
-        sb.append(offsetPixels(player, padRight));
         return sb.toString();
     }
 
@@ -240,13 +277,11 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
         if (charCount <= 0) {
             return 0;
         }
-        return charCount * GLYPH_WIDTH + (charCount - 1) * GLYPH_GAP;
+        return charCount * GLYPH_ADVANCE - 1;
     }
 
     private String renderDigits(OfflinePlayer player, String text, String digitPrefix) {
-        String gap = offsetPixels(player, GLYPH_GAP);
         StringBuilder sb = new StringBuilder();
-        boolean first = true;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             String suffix;
@@ -261,11 +296,7 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
             if (glyph.isEmpty()) {
                 return "";
             }
-            if (!first) {
-                sb.append(gap);
-            }
             sb.append(glyph);
-            first = false;
         }
         return sb.toString();
     }
