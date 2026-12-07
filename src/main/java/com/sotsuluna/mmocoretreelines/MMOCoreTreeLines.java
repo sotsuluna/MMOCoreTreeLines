@@ -2,12 +2,9 @@ package com.sotsuluna.mmocoretreelines;
 
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.FluidCollisionMode;
-import org.bukkit.Location;
+
 import org.bukkit.NamespacedKey;
-import org.bukkit.Sound;
-import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
+
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -16,7 +13,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.util.RayTraceResult;
 
 import java.util.Map;
 
@@ -112,61 +108,6 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
             sender.sendMessage(Component.text("Usage: /treelines reload"));
             return true;
         }
-        if (!command.getName().equalsIgnoreCase("safewarp")) return false;
-        if (args.length < 2) return true;
-
-        Player player = Bukkit.getPlayerExact(args[0]);
-        if (player == null) return true;
-
-        double maxRange = 10.0;
-        try {
-            maxRange = Math.max(1.0, Math.min(100.0, Double.parseDouble(args[1])));
-        } catch (NumberFormatException ignored) {
-        }
-
-        Location eye = player.getEyeLocation();
-        RayTraceResult hit = player.rayTraceBlocks(maxRange, FluidCollisionMode.NEVER);
-        Location dest;
-
-        if (hit != null && hit.getHitBlock() != null) {
-            Block hitBlock = hit.getHitBlock();
-            BlockFace face = hit.getHitBlockFace();
-            Block target = (face == BlockFace.UP)
-                    ? hitBlock.getRelative(BlockFace.UP)
-                    : (face != null ? hitBlock.getRelative(face) : hitBlock.getRelative(BlockFace.UP));
-
-            if (face != BlockFace.UP && !isSafeStanding(target) && isSafeStanding(hitBlock.getRelative(BlockFace.UP))) {
-                target = hitBlock.getRelative(BlockFace.UP);
-            }
-            if (!isSafeStanding(target)) {
-                if (isSafeStanding(target.getRelative(BlockFace.DOWN))) {
-                    target = target.getRelative(BlockFace.DOWN);
-                } else if (isSafeStanding(target.getRelative(BlockFace.UP))) {
-                    target = target.getRelative(BlockFace.UP);
-                }
-            }
-            dest = target.getLocation().add(0.5, 0.0, 0.5);
-        } else {
-            Location airEnd = eye.clone().add(eye.getDirection().normalize().multiply(maxRange));
-            Block b = airEnd.getBlock();
-            for (int dy = 0; dy <= 5; dy++) {
-                Block candidate = b.getRelative(0, -dy, 0);
-                if (!candidate.getRelative(BlockFace.DOWN).isPassable() && isSafeStanding(candidate)) {
-                    b = candidate;
-                    break;
-                }
-            }
-            dest = b.getLocation().add(0.5, 0.0, 0.5);
-        }
-
-        dest.setYaw(eye.getYaw());
-        dest.setPitch(eye.getPitch());
-        player.teleport(dest);
-        player.getWorld().playSound(dest, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.2f);
-        return true;
-    }
-
-    private boolean isSafeStanding(Block feet) {
-        return feet.isPassable() && feet.getRelative(BlockFace.UP).isPassable();
+        return false;
     }
 }

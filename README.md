@@ -31,11 +31,9 @@ MCGUI 単体では MMOCore の `PlayerData` やノード強化APIに直接アク
 ### B. 初期クラス転職時のスターター武器自動配布（`MMOCoreTreeLines.java`）
 - `PlayerChangeClassEvent` を監視し、初期8クラス（`GLADIATOR`, `MARAUDER`, `PUGILIST`, `LANCER`, `ARCHER`, `THAUMATURGE`, `ARCANIST`, `CONJURER`）に初めて転職したプレイヤーへ `mi give` で初期武器を1回だけ配布します（`PersistentDataContainer` で重複配布を防止）。
 
-### C. 安全なワープコマンド（`/safewarp <player> <range>`）
-- MythicMobs スキル（`CUSTOM_WARP`）から呼び出される視線レイキャスト移動コマンドです。壁埋まりを防ぎつつ安全に立てる座標へテレポートします。
-
-### D. 管理コマンド
+### C. 管理コマンド
 - `/treelines reload`（権限: `mmocoretreelines.admin`）
+- ※ v1.0.2 で `/safewarp` は廃止し、視線ワープは MythicMobsExtra の `mme:warp`（`mode=FORWARD`）に統合しました。
 
 ---
 
