@@ -306,7 +306,10 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (command.getName().equalsIgnoreCase("stopen")) {
             if (sender instanceof Player p) {
-                SkillTreeMcguiHelper.openFor(this, p, "");
+                String sel = args.length >= 1 ? args[0] : "";
+                String px = args.length >= 2 ? args[1] : "";
+                String py = args.length >= 3 ? args[2] : "";
+                SkillTreeMcguiHelper.openFor(this, p, sel, px, py);
             }
             return true;
         }
