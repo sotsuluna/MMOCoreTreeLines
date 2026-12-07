@@ -151,13 +151,23 @@ public class SkillTreeMcguiHelper {
         if (node == null) return;
 
         NodeIncrementResult res = data.canIncrementNodeLevel(node);
+        if (res != NodeIncrementResult.SUCCESS) {
+            // Auto-unlock root (0,0) for free if player tries to unlock an adjacent node
+            for (SkillTreeNode n : tree.getNodes()) {
+                if (n.getCoordinates().getX() == 0 && n.getCoordinates().getY() == 0 && data.getNodeLevel(n) == 0) {
+                    data.addNodeLevels(n, 1);
+                    break;
+                }
+            }
+            res = data.canIncrementNodeLevel(node);
+        }
         if (res == NodeIncrementResult.SUCCESS) {
             data.addNodeLevels(node, 1);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.4f);
             player.sendMessage(Component.text("§a「" + ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', node.getName())) + "」を習得・強化しました！"));
         } else {
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
-            player.sendMessage(Component.text("§cポイント不足または前提条件未達成のため強化できません。"));
+            player.sendMessage(Component.text("§cポイント不足または前提条件未達成のため強化できません。(" + res.name() + ")"));
         }
         openFor(plugin, player, nodeId);
     }
@@ -274,8 +284,8 @@ public class SkillTreeMcguiHelper {
     <div class="bottom-bar">
       <a class="btn btn-back" data-action="close" data-key="q">戻る</a>
       <div class="pill">ポイント: __PTS__</div>
-      <a class="btn btn-realloc" id="btnRealloc">再分配 (__REALLOC__)</a>
-      <a class="btn btn-use" id="btnUse">ポイントを使用</a>
+      <a class="btn btn-realloc" data-command="strealloc">再分配 (__REALLOC__)</a>
+      <a class="btn btn-use" data-command="stupgrade __TREE_ID__ __SEL_ID__">ポイントを使用</a>
     </div>
   </div>
   <div class="right-panel">
@@ -412,28 +422,19 @@ cv.addEventListener("mousemove", e => {
 });
 
 cv.addEventListener("mouseup", e => {
-  if (!dragging) return;
   dragging = false;
-  if (!dragMoved) {
-    for (const n of NODES) {
-      const p = nodePos(n);
-      if (Math.abs(e.offsetX - p.x) <= 20 && Math.abs(e.offsetY - p.y) <= 20) {
-        mcgui.sound("ui.button.click 0.5 1.2");
-        mcgui.command("stopen " + n.id + " " + Math.round(panX) + " " + Math.round(panY));
-        break;
-      }
+});
+
+cv.addEventListener("click", e => {
+  if (dragMoved || e.offsetX > TREE_W) return;
+  for (const n of NODES) {
+    const p = nodePos(n);
+    if (Math.abs(e.offsetX - p.x) <= 22 && Math.abs(e.offsetY - p.y) <= 22) {
+      mcgui.sound("ui.button.click 0.5 1.2");
+      mcgui.command("stopen " + n.id + " " + Math.round(panX) + " " + Math.round(panY));
+      break;
     }
   }
-});
-
-document.getElementById("btnUse").addEventListener("click", () => {
-  if (selectedId) {
-    mcgui.command("stupgrade " + TREE_ID + " " + selectedId);
-  }
-});
-
-document.getElementById("btnRealloc").addEventListener("click", () => {
-  mcgui.command("strealloc");
 });
 
 draw();
