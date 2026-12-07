@@ -1,0 +1,372 @@
+package com.sotsuluna.mmocoretreelines;
+
+import net.Indyuce.mmocore.MMOCore;
+import net.Indyuce.mmocore.api.player.PlayerData;
+import net.Indyuce.mmocore.gui.skilltree.NodeIncrementResult;
+import net.Indyuce.mmocore.skilltree.NodeState;
+import net.Indyuce.mmocore.skilltree.SkillTreeNode;
+import net.Indyuce.mmocore.skilltree.tree.SkillTree;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.Sound;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+
+public class SkillTreeMcguiHelper {
+
+    public static void openFor(JavaPlugin plugin, Player player, String selectedNodeId) {
+        PlayerData data = PlayerData.get(player);
+        String classId = data.getProfess().getId().toLowerCase();
+        String className = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', data.getProfess().getName()));
+
+        SkillTree tree = MMOCore.plugin.skillTreeManager.get(classId);
+        if (tree == null) {
+            for (SkillTree t : MMOCore.plugin.skillTreeManager.getAll()) {
+                tree = t;
+                break;
+            }
+        }
+        if (tree == null) {
+            player.sendMessage(Component.text("§cこのクラスのスキルツリーが見つかりません。"));
+            return;
+        }
+
+        int treePts = data.getSkillTreePoints(tree.getId());
+        int globalPts = data.getSkillPoints();
+        int totalPts = treePts + globalPts;
+        int reallocPts = data.getAttributeReallocationPoints();
+
+        StringBuilder nodesJson = new StringBuilder("[");
+        List<SkillTreeNode> nodes = new ArrayList<>(tree.getNodes());
+        for (int i = 0; i < nodes.size(); i++) {
+            SkillTreeNode n = nodes.get(i);
+            int lvl = data.getNodeLevel(n);
+            int maxLvl = n.getMaxLevel();
+            NodeState state = data.getNodeState(n);
+            String name = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', n.getName()));
+            String lore = "";
+            try {
+                List<String> lines = n.getLore(data);
+                if (lines != null && !lines.isEmpty()) {
+                    StringBuilder lb = new StringBuilder();
+                    for (String l : lines) {
+                        if (lb.length() > 0) lb.append("\\n");
+                        lb.append(esc(ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', l))));
+                    }
+                    lore = lb.toString();
+                }
+            } catch (Exception ignored) {}
+
+            int x = n.getCoordinates().getX();
+            int y = n.getCoordinates().getY();
+            if (i > 0) nodesJson.append(",");
+            nodesJson.append(String.format(
+                    "{\"id\":\"%s\",\"name\":\"%s\",\"x\":%d,\"y\":%d,\"lvl\":%d,\"max\":%d,\"state\":\"%s\",\"lore\":\"%s\"}",
+                    esc(n.getId()), esc(name), x, y, lvl, maxLvl, state.name(), lore
+            ));
+        }
+        nodesJson.append("]");
+
+        String pageName = "st_" + player.getUniqueId().toString().replace("-", "").substring(0, 8);
+        String html = buildHtml(className, tree.getId(), totalPts, reallocPts, nodesJson.toString(), selectedNodeId);
+
+        try {
+            File dir = new File("/opt/minecraft/plugins/MCGUI/pages");
+            if (!dir.exists()) dir.mkdirs();
+            File out = new File(dir, pageName + ".html");
+            Files.writeString(out.toPath(), html, StandardCharsets.UTF_8);
+
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mcgui reload " + pageName);
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mcgui open " + pageName + " " + player.getName());
+            });
+        } catch (Exception e) {
+            player.sendMessage(Component.text("§cスキルツリーUIの生成に失敗しました: " + e.getMessage()));
+        }
+    }
+
+    public static void upgradeNode(JavaPlugin plugin, Player player, String treeId, String nodeId) {
+        PlayerData data = PlayerData.get(player);
+        SkillTree tree = MMOCore.plugin.skillTreeManager.get(treeId);
+        if (tree == null) return;
+        SkillTreeNode node = tree.getNode(nodeId);
+        if (node == null) return;
+
+        NodeIncrementResult res = data.canIncrementNodeLevel(node);
+        if (res == NodeIncrementResult.SUCCESS) {
+            data.addNodeLevels(node, 1);
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.4f);
+            player.sendMessage(Component.text("§a「" + ChatColor.stripColor(node.getName()) + "」を習得・強化しました！"));
+        } else {
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
+            player.sendMessage(Component.text("§cポイント不足または前提条件未達成のため強化できません。"));
+        }
+        openFor(plugin, player, nodeId);
+    }
+
+    public static void reallocate(JavaPlugin plugin, Player player) {
+        PlayerData data = PlayerData.get(player);
+        if (data.getAttributeReallocationPoints() <= 0) {
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
+            player.sendMessage(Component.text("§c再分配ポイントが不足しています。"));
+            return;
+        }
+        data.clearSkillTrees();
+        player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 0.7f, 1.2f);
+        player.sendMessage(Component.text("§eスキルツリーを再分配しました！"));
+        openFor(plugin, player, "");
+    }
+
+    private static String esc(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "");
+    }
+
+    private static String buildHtml(String className, String treeId, int pts, int reallocPts, String nodesJson, String selId) {
+        String tpl = """
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>スキルツリー</title>
+<meta name="ui:overlay" content="none">
+<style>
+  @font-face { font-family: "DotJP"; src: url("misaki_gothic_2nd.ttf"); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; overflow: hidden;
+    font-family: Minecraft, "DotJP", monospace;
+    background: transparent;
+    color: #eef2ff;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .shell {
+    width: 920px;
+    display: flex; gap: 12px; align-items: stretch;
+  }
+  .left-panel {
+    flex: 1;
+    background: rgba(20, 26, 40, 0.95);
+    border: 3px solid #0d1018;
+    box-shadow: 0 0 0 2px #3a5678, 0 18px 45px rgba(0,0,0,0.75);
+    border-radius: 6px;
+    padding: 14px 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .header {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 2px solid #2b3e59; padding-bottom: 8px;
+  }
+  .header h1 { font-size: 20px; color: #7be3ff; font-weight: 400; }
+  .header .hint { font-size: 13px; color: #8fa6cf; }
+
+  canvas {
+    display: block;
+    width: 100%; height: 290px;
+    background: #111622;
+    border: 2px solid #2b3e59;
+    border-radius: 4px;
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+
+  .bottom-bar {
+    display: flex; gap: 8px; align-items: center; justify-content: space-between;
+  }
+  .btn {
+    padding: 8px 14px; border-radius: 4px; font-size: 14px; text-decoration: none;
+    color: #fff; cursor: pointer; border: 2px solid #0d1018; text-align: center;
+    font-family: Minecraft, "DotJP", monospace;
+  }
+  .btn-back { background: #9e2a3b; border-color: #4d131b; }
+  .btn-back:hover { background: #c4374b; }
+  .pill {
+    background: #182236; border: 2px solid #354a6e; border-radius: 4px;
+    padding: 7px 12px; font-size: 14px; color: #ffd56b;
+  }
+  .btn-realloc { background: #6b4c24; border-color: #3d2a12; color: #ffd56b; }
+  .btn-realloc:hover { background: #8a6230; }
+  .btn-use { background: #278a5b; border-color: #134a30; font-weight: bold; padding: 8px 20px; }
+  .btn-use:hover { background: #31ad72; }
+
+  .right-panel {
+    width: 260px;
+    background: rgba(20, 26, 40, 0.95);
+    border: 3px solid #0d1018;
+    box-shadow: 0 0 0 2px #3a5678, 0 18px 45px rgba(0,0,0,0.75);
+    border-radius: 6px;
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .r-title { font-size: 17px; color: #ffd56b; border-bottom: 2px solid #2b3e59; padding-bottom: 8px; }
+  .r-lvl { font-size: 14px; color: #7be3ff; }
+  .r-desc { font-size: 14px; color: #d8e2f8; line-height: 1.5; white-space: pre-wrap; flex: 1; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="left-panel">
+    <div class="header">
+      <h1>__CLASS_NAME__のスキルツリー</h1>
+      <div class="hint">ドラッグで自由にスクロール</div>
+    </div>
+    <canvas id="cv" width="600" height="290"></canvas>
+    <div class="bottom-bar">
+      <a class="btn btn-back" data-action="close" data-key="q">戻る</a>
+      <div class="pill">ポイント: __PTS__</div>
+      <a class="btn btn-realloc" id="btnRealloc">再分配 (__REALLOC__)</a>
+      <a class="btn btn-use" id="btnUse">ポイントを使用</a>
+    </div>
+  </div>
+  <div class="right-panel">
+    <div class="r-title" id="rTitle">ノードを選択</div>
+    <div class="r-lvl" id="rLvl">アイコンをクリックすると詳細表示</div>
+    <div class="r-desc" id="rDesc">左のスキルツリーから強化したいノードをクリックしてください。</div>
+  </div>
+</div>
+<script>
+const TREE_ID = "__TREE_ID__";
+const NODES = __NODES_JSON__;
+let selectedId = "__SEL_ID__";
+if (!selectedId && NODES.length > 0) selectedId = NODES[0].id;
+
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+
+let panX = cv.width / 2;
+let panY = cv.height / 2;
+let dragging = false;
+let dragMoved = false;
+let lastX = 0, lastY = 0;
+
+function nodePos(n) {
+  return { x: panX + n.x * 46, y: panY + n.y * 46 };
+}
+
+function draw() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  ctx.strokeStyle = "#192133";
+  ctx.lineWidth = 1;
+  const gx = ((panX % 46) + 46) % 46;
+  const gy = ((panY % 46) + 46) % 46;
+  for (let x = gx; x < cv.width; x += 46) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cv.height); ctx.stroke();
+  }
+  for (let y = gy; y < cv.height; y += 46) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.width, y); ctx.stroke();
+  }
+
+  for (let i = 0; i < NODES.length; i++) {
+    for (let j = i + 1; j < NODES.length; j++) {
+      const a = NODES[i], b = NODES[j];
+      const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
+      if ((dx === 2 && dy === 0) || (dx === 0 && dy === 2) || (dx <= 1 && dy <= 1)) {
+        const pa = nodePos(a), pb = nodePos(b);
+        const lit = a.lvl > 0 && b.lvl > 0;
+        ctx.strokeStyle = lit ? "#4bdcff" : "#2f3c57";
+        ctx.lineWidth = lit ? 5 : 4;
+        ctx.beginPath();
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(pb.x, pb.y);
+        ctx.stroke();
+      }
+    }
+  }
+
+  for (const n of NODES) {
+    const p = nodePos(n);
+    const isSel = n.id === selectedId;
+    const isLit = n.lvl > 0;
+    const isAvail = n.state === "UNLOCKABLE";
+
+    ctx.fillStyle = isLit ? "#19435e" : (isAvail ? "#2f2a1d" : "#1a2233");
+    ctx.fillRect(p.x - 18, p.y - 18, 36, 36);
+
+    ctx.strokeStyle = isSel ? "#ffd56b" : (isLit ? "#5ee6ff" : (isAvail ? "#d4a64a" : "#3a4969"));
+    ctx.lineWidth = isSel ? 3 : 2;
+    ctx.strokeRect(p.x - 18, p.y - 18, 36, 36);
+
+    ctx.fillStyle = isLit ? "#7be3ff" : "#e2e8f8";
+    ctx.font = "14px Minecraft, DotJP, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(n.lvl + "/" + n.max, p.x, p.y + 5);
+  }
+}
+
+function updateInfo() {
+  const n = NODES.find(x => x.id === selectedId);
+  if (!n) return;
+  document.getElementById("rTitle").textContent = n.name;
+  document.getElementById("rLvl").textContent = "レベル: " + n.lvl + " / " + n.max + " (" + n.state + ")";
+  document.getElementById("rDesc").textContent = n.lore || "説明はありません。";
+}
+
+cv.addEventListener("mousedown", e => {
+  dragging = true;
+  dragMoved = false;
+  lastX = e.offsetX;
+  lastY = e.offsetY;
+});
+
+cv.addEventListener("mousemove", e => {
+  if (!dragging) return;
+  const dx = e.offsetX - lastX;
+  const dy = e.offsetY - lastY;
+  if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragMoved = true;
+  panX += dx;
+  panY += dy;
+  lastX = e.offsetX;
+  lastY = e.offsetY;
+  draw();
+});
+
+cv.addEventListener("mouseup", e => {
+  if (!dragging) return;
+  dragging = false;
+  if (!dragMoved) {
+    for (const n of NODES) {
+      const p = nodePos(n);
+      if (Math.abs(e.offsetX - p.x) <= 20 && Math.abs(e.offsetY - p.y) <= 20) {
+        selectedId = n.id;
+        updateInfo();
+        draw();
+        mcgui.sound("ui.button.click 0.5 1.2");
+        break;
+      }
+    }
+  }
+});
+
+document.getElementById("btnUse").addEventListener("click", () => {
+  if (selectedId) {
+    mcgui.command("stupgrade " + TREE_ID + " " + selectedId);
+  }
+});
+
+document.getElementById("btnRealloc").addEventListener("click", () => {
+  mcgui.command("strealloc");
+});
+
+updateInfo();
+draw();
+</script>
+</body>
+</html>
+""";
+        return tpl
+                .replace("__CLASS_NAME__", className)
+                .replace("__PTS__", java.lang.String.valueOf(pts))
+                .replace("__REALLOC__", java.lang.String.valueOf(reallocPts))
+                .replace("__TREE_ID__", esc(treeId))
+                .replace("__NODES_JSON__", nodesJson)
+                .replace("__SEL_ID__", esc(selId));
+    }
+}

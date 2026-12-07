@@ -304,6 +304,24 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("stopen")) {
+            if (sender instanceof Player p) {
+                SkillTreeMcguiHelper.openFor(this, p, "");
+            }
+            return true;
+        }
+        if (command.getName().equalsIgnoreCase("stupgrade")) {
+            if (sender instanceof Player p && args.length >= 2) {
+                SkillTreeMcguiHelper.upgradeNode(this, p, args[0], args[1]);
+            }
+            return true;
+        }
+        if (command.getName().equalsIgnoreCase("strealloc")) {
+            if (sender instanceof Player p) {
+                SkillTreeMcguiHelper.reallocate(this, p);
+            }
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("treelines")) {
             if (args.length > 0 && args[0].equalsIgnoreCase("reload")) {
                 reloadConfig();

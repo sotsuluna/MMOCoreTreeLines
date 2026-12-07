@@ -12,3 +12,9 @@ commands:
     description: Reloads MMOCoreTreeLines.
     usage: /treelines reload
     permission: mmocoretreelines.admin
+  stopen:
+    description: Opens the MCGUI interactive skill tree.
+  stupgrade:
+    description: Upgrades a skill tree node.
+  strealloc:
+    description: Reallocates skill tree points.

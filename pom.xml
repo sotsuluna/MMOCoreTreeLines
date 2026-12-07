@@ -23,5 +23,19 @@
             <version>1.21.4-R0.1-SNAPSHOT</version>
             <scope>provided</scope>
         </dependency>
+        <dependency>
+            <groupId>net.Indyuce</groupId>
+            <artifactId>mmocore</artifactId>
+            <version>1.13.1-SNAPSHOT</version>
+            <scope>system</scope>
+            <systemPath>/tmp/MMOCore.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>io.lumine</groupId>
+            <artifactId>mythiclib</artifactId>
+            <version>1.7.1-SNAPSHOT</version>
+            <scope>system</scope>
+            <systemPath>/tmp/MythicLib.jar</systemPath>
+        </dependency>
     </dependencies>
 </project>
