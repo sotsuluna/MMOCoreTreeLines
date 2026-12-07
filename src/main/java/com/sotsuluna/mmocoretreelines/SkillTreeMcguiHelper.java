@@ -507,16 +507,15 @@ cv.addEventListener("mousedown", e => {
   for (const n of NODES) {
     const p = nodePos(n);
     if (Math.abs(mp.x - p.x) <= 22 && Math.abs(mp.y - p.y) <= 22) {
+      if (n.state === "LOCKED") {
+        mcgui.sound("entity.villager.no 0.4 1.0");
+        return;
+      }
       mcgui.sound("ui.button.click 0.5 1.2");
       mcgui.command("stopen " + n.id + " " + Math.round(panX) + " " + Math.round(panY));
       return;
     }
   }
-
-  // Click empty space to pan toward clicked point
-  panX += (300 - mp.x) * 0.45;
-  panY += (145 - mp.y) * 0.45;
-  draw();
 });
 
 document.addEventListener("keydown", e => {
