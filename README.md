@@ -1,6 +1,8 @@
-# MMOCoreTreeLines
+# MMOCoreTreeLines (v1.0.1)
 
-Paper 1.21+ 向けの MMOCore 補助＆MCGUIブリッジプラグインです。当初は MMOCore のチェストGUIスキルツリーに接続線アイテムを描画するために作られましたが、現在は **MCGUI 上でインタラクティブスキルツリーを動かすためのバックエンド** を中心に、以下の機能を担っています。
+Paper 1.21+ 向けの MMOCore 補助＆MCGUIブリッジプラグインです。**MCGUI 上でインタラクティブスキルツリーを動かすためのバックエンド** を中心に、以下の機能を担っています。
+
+> **v1.0.1 変更点**: MCGUI への完全移行に伴い、従来のチェストGUI向けライン描画・インベントリ退避処理（`onInventoryOpen` / `onInventoryClick` / `refreshLines` 等）を削除して軽量化しました。
 
 ---
 
@@ -32,10 +34,7 @@ MCGUI 単体では MMOCore の `PlayerData` やノード強化APIに直接アク
 ### C. 安全なワープコマンド（`/safewarp <player> <range>`）
 - MythicMobs スキル（`CUSTOM_WARP`）から呼び出される視線レイキャスト移動コマンドです。壁埋まりを防ぎつつ安全に立てる座標へテレポートします。
 
-### D. 従来チェストGUI用ライン描画（レガシー／フォールバック）
-- MMOCore の54スロット・チェストGUIスキルツリーを開いた／クリックした際、1tick遅延で空きマスに ItemsAdder 製の接続線アイテム（`h`, `v`, `ul`, `ur`, `dl`, `dr`, `tul`, `tur`, `tdl`, `tdr`, `cross`）を自動配置します。
-
-### E. 管理コマンド
+### D. 管理コマンド
 - `/treelines reload`（権限: `mmocoretreelines.admin`）
 
 ---
@@ -48,8 +47,6 @@ MCGUI 単体では MMOCore の `PlayerData` やノード強化APIに直接アク
   - `MMOCoreTreeLines.java` の `STARTER_WEAPONS` マップ（クラスID → `{MMOItemsタイプ, MMOItemsID}`）を編集します。上位職の初期装備配布を追加する場合もここを使えます。
 - **スキルポイントや振り直し仕様を変更したい場合**:
   - `SkillTreeMcguiHelper.java` のポイント合算ロジック（`treePts + globalPts`）および `/strealloc` の返還処理を編集します。
-- **チェストGUI用ライン描画を無効化したい場合**:
-  - 完全に MCGUI スキルツリーのみへ移行済みであれば、`MMOCoreTreeLines.java` の `onInventoryOpen` / `onInventoryClick` / `refreshLines` を削除して軽量化できます。
 
 ---
 
@@ -59,5 +56,5 @@ MCGUI 単体では MMOCore の `PlayerData` やノード強化APIに直接アク
 mvn clean package
 ```
 
-- 成果物: `target/MMOCoreTreeLines-1.0.0.jar`
-- デプロイ: サーバーの `/opt/minecraft/plugins/MMOCoreTreeLines-1.0.0.jar` へ配置し、サーバー再起動（またはプラグインリロード）で反映します。
+- 成果物: `target/MMOCoreTreeLines-1.0.1.jar`
+- デプロイ: サーバーの `/opt/minecraft/plugins/MMOCoreTreeLines-1.0.1.jar` へ配置し、サーバー再起動（またはプラグインリロード）で反映します。

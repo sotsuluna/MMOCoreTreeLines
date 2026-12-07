@@ -1,9 +1,9 @@
 name: MMOCoreTreeLines
-version: 1.0.0
+version: 1.0.1
 main: com.sotsuluna.mmocoretreelines.MMOCoreTreeLines
 api-version: '1.21'
 depend: [MMOCore]
-description: Dynamically renders connecting line items in MMOCore skill tree GUIs when scrolling.
+description: MCGUI interactive skill tree bridge, starter weapon granter, and safe warp helper for MMOCore.
 commands:
   safewarp:
     description: Safely teleports a player to the block they are looking at.
