@@ -69,14 +69,16 @@ public final class EvolutionManager {
     private static final Set<String> ALL_ADVANCED_CLASSES = Collections.unmodifiableSet(BRANCH_INFO.keySet());
 
     private final JavaPlugin plugin;
-    private final NamespacedKey rightKey;
+    private final NamespacedKey legacyRightKey;
+    private final NamespacedKey rightsKey;
     private final NamespacedKey originClassKey;
     private final NamespacedKey originLevelKey;
     private final NamespacedKey advClassKey;
 
     public EvolutionManager(JavaPlugin plugin) {
         this.plugin = plugin;
-        this.rightKey = new NamespacedKey(plugin, "evo_right");
+        this.legacyRightKey = new NamespacedKey(plugin, "evo_right");
+        this.rightsKey = new NamespacedKey(plugin, "evo_rights");
         this.originClassKey = new NamespacedKey(plugin, "evo_origin_class");
         this.originLevelKey = new NamespacedKey(plugin, "evo_origin_level");
         this.advClassKey = new NamespacedKey(plugin, "evo_adv_class");
@@ -127,22 +129,81 @@ public final class EvolutionManager {
         return classId != null && ALL_ADVANCED_CLASSES.contains(classId.toUpperCase(Locale.ROOT));
     }
 
+    public static Set<String> getAllAdvancedClassIds() {
+        return ALL_ADVANCED_CLASSES;
+    }
+
+    public static String getAdvancedClassDisplayName(String classId) {
+        if (classId == null) return "";
+        BranchInfo info = BRANCH_INFO.get(classId.toUpperCase(Locale.ROOT));
+        return info != null ? info.jpName() : classId.toUpperCase(Locale.ROOT);
+    }
+
     public static List<String> getBranches(String originClassId) {
         if (originClassId == null) return List.of();
         return ORIGIN_TO_BRANCHES.getOrDefault(originClassId.toUpperCase(Locale.ROOT), List.of());
     }
 
-    public boolean hasEvolutionRight(Player player) {
-        Byte v = player.getPersistentDataContainer().get(rightKey, PersistentDataType.BYTE);
-        return v != null && v == (byte) 1;
+    public Set<String> getEvolutionRights(Player player) {
+        String raw = player.getPersistentDataContainer().get(rightsKey, PersistentDataType.STRING);
+        if (raw == null || raw.isBlank()) {
+            return Set.of();
+        }
+        Set<String> result = new LinkedHashSet<>();
+        for (String part : raw.split(",")) {
+            String trimmed = part.trim().toUpperCase(Locale.ROOT);
+            if (!trimmed.isEmpty() && ALL_ADVANCED_CLASSES.contains(trimmed)) {
+                result.add(trimmed);
+            }
+        }
+        return Collections.unmodifiableSet(result);
     }
 
-    public void grantEvolutionRight(Player player) {
-        player.getPersistentDataContainer().set(rightKey, PersistentDataType.BYTE, (byte) 1);
+    private void saveEvolutionRights(Player player, Set<String> rights) {
+        PersistentDataContainer pdc = player.getPersistentDataContainer();
+        pdc.remove(legacyRightKey);
+        if (rights == null || rights.isEmpty()) {
+            pdc.remove(rightsKey);
+            return;
+        }
+        pdc.set(rightsKey, PersistentDataType.STRING, String.join(",", rights));
     }
 
-    public void revokeEvolutionRight(Player player) {
-        player.getPersistentDataContainer().remove(rightKey);
+    public boolean hasEvolutionRight(Player player, String classId) {
+        if (classId == null) return false;
+        return getEvolutionRights(player).contains(classId.toUpperCase(Locale.ROOT));
+    }
+
+    public boolean hasAnyBranchRight(Player player, String originClassId) {
+        Set<String> rights = getEvolutionRights(player);
+        for (String branch : getBranches(originClassId)) {
+            if (rights.contains(branch)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void grantEvolutionRight(Player player, String classIdOrAll) {
+        Set<String> rights = new LinkedHashSet<>(getEvolutionRights(player));
+        if ("all".equalsIgnoreCase(classIdOrAll)) {
+            rights.addAll(ALL_ADVANCED_CLASSES);
+        } else if (isAdvancedClass(classIdOrAll)) {
+            rights.add(classIdOrAll.toUpperCase(Locale.ROOT));
+        }
+        saveEvolutionRights(player, rights);
+    }
+
+    public void revokeEvolutionRight(Player player, String classIdOrAll) {
+        if ("all".equalsIgnoreCase(classIdOrAll)) {
+            saveEvolutionRights(player, Set.of());
+            return;
+        }
+        Set<String> rights = new LinkedHashSet<>(getEvolutionRights(player));
+        if (classIdOrAll != null) {
+            rights.remove(classIdOrAll.toUpperCase(Locale.ROOT));
+        }
+        saveEvolutionRights(player, rights);
     }
 
     public String getStoredOriginClass(Player player) {
@@ -278,15 +339,11 @@ public final class EvolutionManager {
             player.sendMessage(Component.text("§c上位職への進化にはクラスレベル " + MIN_EVOLUTION_LEVEL + " 以上が必要です。（現在 Lv." + curLvl + "）"));
             return;
         }
-        if (!hasEvolutionRight(player)) {
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
-            player.sendMessage(Component.text("§c進化権を持っていません。先に進化の試練クエストを達成してください。"));
-            return;
-        }
 
         List<String> branches = getBranches(curId);
+        Set<String> rights = getEvolutionRights(player);
         Map<String, Double> preview = computeInheritedStats(curClass, curLvl);
-        String html = buildEvolutionHtml(curName, curLvl, branches, preview);
+        String html = buildEvolutionHtml(curName, curLvl, branches, rights, preview);
         String pageName = "evo_" + player.getUniqueId().toString().replace("-", "").substring(0, 8);
 
         try {
@@ -327,12 +384,13 @@ public final class EvolutionManager {
             player.sendMessage(Component.text("§c進化にはクラスレベル " + MIN_EVOLUTION_LEVEL + " 以上が必要です。"));
             return;
         }
-        if (!hasEvolutionRight(player)) {
-            player.sendMessage(Component.text("§c進化権がありません。"));
-            return;
-        }
         if (!getBranches(originId).contains(targetId)) {
             player.sendMessage(Component.text("§c「" + targetId + "」は現在のクラスからの進化先ではありません。"));
+            return;
+        }
+        if (!hasEvolutionRight(player, targetId)) {
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
+            player.sendMessage(Component.text("§c「" + getAdvancedClassDisplayName(targetId) + "」の進化権を持っていません。"));
             return;
         }
 
@@ -342,12 +400,12 @@ public final class EvolutionManager {
             return;
         }
 
-        // Persist evolution origin metadata and consume right
+        // Persist evolution origin metadata and consume the used right
         PersistentDataContainer pdc = player.getPersistentDataContainer();
         pdc.set(originClassKey, PersistentDataType.STRING, originId);
         pdc.set(originLevelKey, PersistentDataType.INTEGER, originLvl);
         pdc.set(advClassKey, PersistentDataType.STRING, targetId);
-        pdc.remove(rightKey);
+        revokeEvolutionRight(player, targetId);
 
         // Switch class via SavedClassInformation starting at Lv.1
         SavedClassInformation freshInfo = new SavedClassInformation(MMOCore.plugin.playerDataManager.getDefaultData());
@@ -387,7 +445,8 @@ public final class EvolutionManager {
         Integer storedLevel = getStoredOriginLevel(target);
 
         PersistentDataContainer pdc = target.getPersistentDataContainer();
-        pdc.remove(rightKey);
+        pdc.remove(legacyRightKey);
+        pdc.remove(rightsKey);
         pdc.remove(originClassKey);
         pdc.remove(originLevelKey);
         pdc.remove(advClassKey);
@@ -429,21 +488,30 @@ public final class EvolutionManager {
         target.sendMessage(Component.text("§e管理者によってクラス進化状態がリセットされました（現在: " + resetName + " Lv." + data.getLevel() + "）。"));
     }
 
-    private String buildEvolutionHtml(String originName, int originLevel, List<String> branchIds, Map<String, Double> stats) {
+    private String buildEvolutionHtml(String originName, int originLevel, List<String> branchIds,
+                                      Set<String> rights, Map<String, Double> stats) {
         String hp = formatStat(stats.getOrDefault("MAX_HEALTH", 20.0));
         String atk = formatStat(stats.getOrDefault("ATTACK_DAMAGE", 2.0));
         String aspd = formatStat(stats.getOrDefault("ATTACK_SPEED", 4.0));
         String spd = formatStat(stats.getOrDefault("MOVEMENT_SPEED", 0.1), 3);
 
+        int unlockedCount = 0;
         StringBuilder cards = new StringBuilder();
         for (String id : branchIds) {
             BranchInfo info = BRANCH_INFO.get(id);
             if (info == null) continue;
+            boolean unlocked = rights.contains(id);
+            if (unlocked) unlockedCount++;
             boolean isMana = info.resourceLabel().contains("MP");
             String resLabel = isMana ? "最大マナ (MP)" : "最大スタミナ";
             String resVal = formatStat(stats.getOrDefault(isMana ? "MAX_MANA" : "MAX_STAMINA", 20.0));
-            cards.append("<div class=\"card\" style=\"--accent: ").append(info.accent()).append(";\">")
-                    .append("<div class=\"c-role\">").append(escHtml(info.role())).append("</div>")
+            cards.append("<div class=\"card").append(unlocked ? "" : " locked").append("\" style=\"--accent: ")
+                    .append(info.accent()).append(";\">")
+                    .append("<div class=\"c-top\">")
+                    .append("<span class=\"c-role\">").append(escHtml(info.role())).append("</span>")
+                    .append("<span class=\"c-status ").append(unlocked ? "unlocked" : "locked").append("\">")
+                    .append(unlocked ? "✓ 進化可能" : "🔒 未解放")
+                    .append("</span></div>")
                     .append("<div class=\"c-name\">").append(escHtml(info.jpName())).append("</div>")
                     .append("<div class=\"c-desc\">").append(escHtml(info.desc())).append("</div>")
                     .append("<div class=\"c-stats\">")
@@ -452,10 +520,19 @@ public final class EvolutionManager {
                     .append("<div class=\"st\"><span>攻撃速度 (1.5x)</span><b>").append(aspd).append("</b></div>")
                     .append("<div class=\"st\"><span>移動速度 (1.0x)</span><b>").append(spd).append("</b></div>")
                     .append("<div class=\"st\"><span>").append(resLabel).append(" (1.5x)</span><b>").append(resVal).append("</b></div>")
-                    .append("</div>")
-                    .append("<a class=\"btn-evo\" data-command=\"evoexec ").append(info.id()).append("\" data-close>この上位職に進化する</a>")
                     .append("</div>");
+            if (unlocked) {
+                cards.append("<a class=\"btn-evo\" data-command=\"evoexec ").append(info.id())
+                        .append("\" data-close>この上位職に進化する</a>");
+            } else {
+                cards.append("<div class=\"btn-locked\">🔒 進化権がありません</div>");
+            }
+            cards.append("</div>");
         }
+
+        String noticeText = unlockedCount == 0
+                ? "※ 現在いずれの上位職の進化権も持っていません。各上位職のクエスト等で進化権を取得してください。"
+                : "※ 一度上位職へ進化すると通常の /class によるやり直しはできません（最大Lv.1000）。進化時に使用した進化権は消費されます。";
 
         return """
 <!doctype html>
@@ -487,9 +564,15 @@ public final class EvolutionManager {
     border-bottom: 2px solid #2b3e59; padding-bottom: 10px;
   }
   .header h1 { font-size: 22px; color: #ffd56b; font-weight: 400; }
+  .badge-group { display: flex; gap: 8px; align-items: center; }
   .badge {
     font-size: 13px; color: #7be3ff;
     background: #131c2e; border: 1px solid #355278;
+    padding: 5px 10px; border-radius: 4px;
+  }
+  .badge-unlock {
+    font-size: 13px; color: #ffd56b;
+    background: #1a2130; border: 1px solid #6b5626;
     padding: 5px 10px; border-radius: 4px;
   }
   .notice {
@@ -507,9 +590,28 @@ public final class EvolutionManager {
     padding: 14px;
     display: flex; flex-direction: column; gap: 8px;
   }
+  .card.locked {
+    background: #0f131d;
+    border-color: #202738;
+    border-top-color: #3d4659;
+    opacity: 0.72;
+  }
+  .c-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
   .c-role { font-size: 12px; color: var(--accent, #7be3ff); }
+  .card.locked .c-role { color: #7a869f; }
+  .c-status {
+    font-size: 11px; padding: 2px 7px; border-radius: 3px;
+  }
+  .c-status.unlocked {
+    color: #7bffb8; background: #133124; border: 1px solid #2b6e4e;
+  }
+  .c-status.locked {
+    color: #9aa4b8; background: #191e2b; border: 1px solid #353e52;
+  }
   .c-name { font-size: 20px; color: #ffffff; }
+  .card.locked .c-name { color: #9ea8bd; }
   .c-desc { font-size: 13px; color: #c7d4f0; line-height: 1.45; min-height: 40px; }
+  .card.locked .c-desc { color: #7f8ca8; }
   .c-stats {
     background: #0e121c; border: 1px solid #25314a; border-radius: 4px;
     padding: 8px 10px; display: flex; flex-direction: column; gap: 4px;
@@ -524,6 +626,12 @@ public final class EvolutionManager {
     margin-top: auto;
   }
   .btn-evo:hover { background: #2ca06b; border-color: #7be3ff; }
+  .btn-locked {
+    display: block; text-align: center;
+    background: #1a1f2b; border: 2px solid #2a3245; border-radius: 4px;
+    color: #828ca3; font-size: 13px; padding: 9px 10px;
+    margin-top: auto;
+  }
   .footer { display: flex; justify-content: flex-end; }
   .btn-close {
     background: #9e2a3b; border: 2px solid #4d131b; border-radius: 4px;
@@ -536,9 +644,12 @@ public final class EvolutionManager {
 <div class="panel">
   <div class="header">
     <h1>上位職への進化（__ORIGIN_NAME__ Lv.__ORIGIN_LVL__）</h1>
-    <div class="badge">移動速度 1.0倍 / その他基礎ステ 1.5倍引継ぎ</div>
+    <div class="badge-group">
+      <div class="badge-unlock">解放済み: __UNLOCKED_CNT__ / __TOTAL_CNT__ 職</div>
+      <div class="badge">移動速度 1.0倍 / その他基礎ステ 1.5倍引継ぎ</div>
+    </div>
   </div>
-  <div class="notice">※ 一度上位職へ進化すると通常の /class によるやり直しはできません（最大Lv.1000）。</div>
+  <div class="notice">__NOTICE__</div>
   <div class="cards">__CARDS__</div>
   <div class="footer">
     <a class="btn-close" data-action="close" data-key="q">閉じる</a>
@@ -549,6 +660,9 @@ public final class EvolutionManager {
 """
                 .replace("__ORIGIN_NAME__", escHtml(originName))
                 .replace("__ORIGIN_LVL__", String.valueOf(originLevel))
+                .replace("__UNLOCKED_CNT__", String.valueOf(unlockedCount))
+                .replace("__TOTAL_CNT__", String.valueOf(branchIds.size()))
+                .replace("__NOTICE__", escHtml(noticeText))
                 .replace("__CARDS__", cards.toString());
     }
 

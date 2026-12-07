@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabCompleter {
 
@@ -55,6 +56,10 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
         }
         for (Player p : Bukkit.getOnlinePlayers()) {
             evolutionManager.applyEvolutionStats(p);
+        }
+        if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            new RpgHudExpansion(this).register();
+            getLogger().info("Registered RpgHudExpansion with PlaceholderAPI.");
         }
         getLogger().info("MMOCoreTreeLines enabled.");
     }
@@ -262,7 +267,7 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
 
     private boolean handleEvoRight(CommandSender sender, String[] args) {
         if (args.length < 2) {
-            sender.sendMessage(Component.text("§cUsage: /evoright <grant|revoke|check> <player>"));
+            sender.sendMessage(Component.text("§cUsage: /evoright <grant|revoke> <player> <classId|all> | /evoright check <player>"));
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
@@ -273,27 +278,52 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
         }
         switch (sub) {
             case "grant" -> {
-                evolutionManager.grantEvolutionRight(target);
-                sender.sendMessage(Component.text("§a[EvoRight] " + target.getName() + " に進化権を付与しました。"));
-                target.sendMessage(Component.text("§6§l[進化] §e上位職への進化権を獲得しました！転職の導師に話しかけて進化できます。"));
+                if (args.length < 3) {
+                    sender.sendMessage(Component.text("§cUsage: /evoright grant <player> <classId|all>"));
+                    return true;
+                }
+                String classArg = args[2];
+                boolean isAll = classArg.equalsIgnoreCase("all");
+                if (!isAll && !EvolutionManager.isAdvancedClass(classArg)) {
+                    sender.sendMessage(Component.text("§c不明な上位職IDです: " + classArg + "（例: HEAVY_KNIGHT, SWORD_SAINT, all）"));
+                    return true;
+                }
+                evolutionManager.grantEvolutionRight(target, classArg);
+                String label = isAll ? "全上位職"
+                        : EvolutionManager.getAdvancedClassDisplayName(classArg) + " (" + classArg.toUpperCase(Locale.ROOT) + ")";
+                sender.sendMessage(Component.text("§a[EvoRight] " + target.getName() + " に「" + label + "」の進化権を付与しました。"));
+                target.sendMessage(Component.text("§6§l[進化] §e「" + label + "」への進化権を獲得しました！転職の導師に話しかけて進化できます。"));
             }
             case "revoke" -> {
-                evolutionManager.revokeEvolutionRight(target);
-                sender.sendMessage(Component.text("§e[EvoRight] " + target.getName() + " の進化権を剥奪しました。"));
+                if (args.length < 3) {
+                    sender.sendMessage(Component.text("§cUsage: /evoright revoke <player> <classId|all>"));
+                    return true;
+                }
+                String classArg = args[2];
+                boolean isAll = classArg.equalsIgnoreCase("all");
+                if (!isAll && !EvolutionManager.isAdvancedClass(classArg)) {
+                    sender.sendMessage(Component.text("§c不明な上位職IDです: " + classArg + "（例: HEAVY_KNIGHT, SWORD_SAINT, all）"));
+                    return true;
+                }
+                evolutionManager.revokeEvolutionRight(target, classArg);
+                String label = isAll ? "全上位職"
+                        : EvolutionManager.getAdvancedClassDisplayName(classArg) + " (" + classArg.toUpperCase(Locale.ROOT) + ")";
+                sender.sendMessage(Component.text("§e[EvoRight] " + target.getName() + " の「" + label + "」の進化権を剥奪しました。"));
             }
             case "check" -> {
-                boolean has = evolutionManager.hasEvolutionRight(target);
+                Set<String> rights = evolutionManager.getEvolutionRights(target);
+                String rightsStr = rights.isEmpty() ? "なし" : String.join(", ", rights);
                 String curClass = PlayerData.has(target) ? PlayerData.get(target).getProfess().getId() : "N/A";
                 int curLvl = PlayerData.has(target) ? PlayerData.get(target).getLevel() : 0;
                 String origin = evolutionManager.getStoredOriginClass(target);
                 Integer originLvl = evolutionManager.getStoredOriginLevel(target);
                 String adv = evolutionManager.getStoredAdvClass(target);
                 sender.sendMessage(Component.text("§b[EvoRight] " + target.getName()
-                        + " | right=" + has
+                        + " | rights=[" + rightsStr + "]"
                         + " | class=" + curClass + " (Lv." + curLvl + ")"
                         + (origin != null ? " | evolvedFrom=" + origin + "@" + originLvl + "->" + adv : "")));
             }
-            default -> sender.sendMessage(Component.text("§cUsage: /evoright <grant|revoke|check> <player>"));
+            default -> sender.sendMessage(Component.text("§cUsage: /evoright <grant|revoke> <player> <classId|all> | /evoright check <player>"));
         }
         return true;
     }
@@ -307,6 +337,19 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
                         .filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
             }
             if (args.length == 2) return onlinePlayerNames(args[1]);
+            if (args.length == 3 && (args[0].equalsIgnoreCase("grant") || args[0].equalsIgnoreCase("revoke"))) {
+                String low = args[2].toLowerCase(Locale.ROOT);
+                List<String> suggestions = new ArrayList<>();
+                if ("all".startsWith(low)) {
+                    suggestions.add("all");
+                }
+                for (String id : EvolutionManager.getAllAdvancedClassIds()) {
+                    if (id.toLowerCase(Locale.ROOT).startsWith(low)) {
+                        suggestions.add(id);
+                    }
+                }
+                return suggestions;
+            }
         } else if (name.equals("evoopen")) {
             if (args.length == 1) return onlinePlayerNames(args[0]);
         } else if (name.equals("evoreset")) {
