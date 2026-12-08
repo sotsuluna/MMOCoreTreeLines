@@ -33,6 +33,8 @@ public final class RpgHudController implements Listener {
     private final JavaPlugin plugin;
     private final RpgHudExpansion hudExpansion;
     private final Map<UUID, BossBar> castingBossBars = new ConcurrentHashMap<>();
+    private final java.util.Set<UUID> allowOurActionBar = ConcurrentHashMap.newKeySet();
+    private Object packetListener;
     private BukkitTask tickTask;
 
     public RpgHudController(JavaPlugin plugin, RpgHudExpansion hudExpansion) {
@@ -43,6 +45,7 @@ public final class RpgHudController implements Listener {
     public void start() {
         stop();
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        registerActionBarFilter();
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickAllPlayers, 20L, HUD_UPDATE_PERIOD_TICKS);
     }
 
@@ -51,6 +54,7 @@ public final class RpgHudController implements Listener {
             tickTask.cancel();
             tickTask = null;
         }
+        unregisterActionBarFilter();
         for (Map.Entry<UUID, BossBar> entry : castingBossBars.entrySet()) {
             Player p = Bukkit.getPlayer(entry.getKey());
             if (p != null) {
@@ -106,21 +110,70 @@ public final class RpgHudController implements Listener {
             Component skillComp = Component.text(leftShift, NamedTextColor.WHITE)
                     .append(LegacyComponentSerializer.legacySection().deserialize(rawSkill))
                     .append(Component.text(rightShift, NamedTextColor.WHITE));
-            player.sendActionBar(hudComp.append(skillComp));
+            sendOurActionBar(player, hudComp.append(skillComp));
         } else if (!hud.isEmpty()) {
-            player.sendActionBar(hudComp);
+            sendOurActionBar(player, hudComp);
+        }
+    }
+
+    private void sendOurActionBar(Player player, Component comp) {
+        UUID id = player.getUniqueId();
+        allowOurActionBar.add(id);
+        try {
+            player.sendActionBar(comp);
+        } finally {
+            allowOurActionBar.remove(id);
+        }
+    }
+
+    private void registerActionBarFilter() {
+        if (Bukkit.getPluginManager().getPlugin("ProtocolLib") == null) return;
+        try {
+            com.comphenix.protocol.events.PacketAdapter adapter = new com.comphenix.protocol.events.PacketAdapter(
+                    plugin, com.comphenix.protocol.events.ListenerPriority.HIGHEST,
+                    com.comphenix.protocol.PacketType.Play.Server.SET_ACTION_BAR_TEXT) {
+                @Override
+                public void onPacketSending(com.comphenix.protocol.events.PacketEvent event) {
+                    Player p = event.getPlayer();
+                    if (p != null && !allowOurActionBar.contains(p.getUniqueId())) {
+                        event.setCancelled(true);
+                    }
+                }
+            };
+            com.comphenix.protocol.ProtocolLibrary.getProtocolManager().addPacketListener(adapter);
+            this.packetListener = adapter;
+        } catch (Throwable ignored) {}
+    }
+
+    private void unregisterActionBarFilter() {
+        if (packetListener != null && Bukkit.getPluginManager().getPlugin("ProtocolLib") != null) {
+            try {
+                com.comphenix.protocol.ProtocolLibrary.getProtocolManager().removePacketListener(
+                        (com.comphenix.protocol.events.PacketListener) packetListener);
+            } catch (Throwable ignored) {}
+            packetListener = null;
         }
     }
 
     private int estimatePixelWidth(String legacyText) {
-        String stripped = org.bukkit.ChatColor.stripColor(legacyText);
         int width = 0;
-        for (int i = 0; i < stripped.length(); i++) {
-            char c = stripped.charAt(i);
-            if (c == ' ') width += 4;
-            else if (c == '[' || c == ']' || c == '.' || c == ':' || c == '!') width += 2;
-            else if (c < 128) width += 6;
-            else width += 9;
+        boolean bold = false;
+        for (int i = 0; i < legacyText.length(); i++) {
+            char c = legacyText.charAt(i);
+            if ((c == '§' || c == '&') && i + 1 < legacyText.length()) {
+                char code = Character.toLowerCase(legacyText.charAt(i + 1));
+                if (code == 'l') bold = true;
+                else if (code == 'r' || (code >= '0' && code <= '9') || (code >= 'a' && code <= 'f')) bold = false;
+                i++;
+                continue;
+            }
+            int cw;
+            if (c == ' ') cw = 4;
+            else if (c == '[' || c == ']' || c == '.' || c == ':' || c == '!' || c == 'i' || c == 'l') cw = 3;
+            else if (c == '☄') cw = 9;
+            else if (c < 128) cw = 6;
+            else cw = 10;
+            width += cw + (bold && c != ' ' ? 1 : 0);
         }
         return width;
     }

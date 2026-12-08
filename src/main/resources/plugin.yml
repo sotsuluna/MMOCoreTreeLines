@@ -3,7 +3,7 @@ version: 1.1.1
 main: com.sotsuluna.mmocoretreelines.MMOCoreTreeLines
 api-version: '1.21'
 depend: [MMOCore, MythicLib]
-softdepend: [PlaceholderAPI, ItemsAdder]
+softdepend: [PlaceholderAPI, ItemsAdder, ProtocolLib]
 description: MCGUI interactive skill tree bridge, starter weapon granter, and advanced class evolution system for MMOCore.
 commands:
   treelines:
