@@ -227,6 +227,7 @@ public final class RpgHudController implements Listener {
             org.bukkit.scoreboard.Objective obj = created.registerNewObjective(
                     "skillcast", org.bukkit.scoreboard.Criteria.DUMMY,
                     LegacyComponentSerializer.legacySection().deserialize("§e§l☄ §a§lSKILL CASTING §e§l☄"));
+            obj.numberFormat(io.papermc.paper.scoreboard.numbers.NumberFormat.blank());
             obj.setDisplaySlot(org.bukkit.scoreboard.DisplaySlot.SIDEBAR);
             player.setScoreboard(created);
             return created;
