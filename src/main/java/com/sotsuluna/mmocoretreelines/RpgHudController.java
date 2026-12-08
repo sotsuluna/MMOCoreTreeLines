@@ -34,6 +34,7 @@ public final class RpgHudController implements Listener {
     private final RpgHudExpansion hudExpansion;
     private final Map<UUID, BossBar> castingBossBars = new ConcurrentHashMap<>();
     private final java.util.Set<UUID> allowOurActionBar = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Long> pauseHudUntilMs = new ConcurrentHashMap<>();
     private Object packetListener;
     private BukkitTask tickTask;
 
@@ -98,8 +99,11 @@ public final class RpgHudController implements Listener {
         }
 
         String hud = hudExpansion.buildHud(player);
-        if (!hud.isEmpty()) {
-            sendOurActionBar(player, Component.text(hud, NamedTextColor.WHITE));
+        Long pausedUntil = pauseHudUntilMs.get(player.getUniqueId());
+        if (pausedUntil == null || System.currentTimeMillis() >= pausedUntil) {
+            if (!hud.isEmpty()) {
+                sendOurActionBar(player, Component.text(hud, NamedTextColor.WHITE));
+            }
         }
 
         if (data.isCasting()) {
@@ -124,12 +128,21 @@ public final class RpgHudController implements Listener {
         try {
             com.comphenix.protocol.events.PacketAdapter adapter = new com.comphenix.protocol.events.PacketAdapter(
                     plugin, com.comphenix.protocol.events.ListenerPriority.HIGHEST,
-                    com.comphenix.protocol.PacketType.Play.Server.SET_ACTION_BAR_TEXT) {
+                    com.comphenix.protocol.PacketType.Play.Server.SET_ACTION_BAR_TEXT,
+                    com.comphenix.protocol.PacketType.Play.Server.SYSTEM_CHAT) {
                 @Override
                 public void onPacketSending(com.comphenix.protocol.events.PacketEvent event) {
                     Player p = event.getPlayer();
-                    if (p != null && !allowOurActionBar.contains(p.getUniqueId())) {
+                    if (p == null || allowOurActionBar.contains(p.getUniqueId())) return;
+                    if (event.getPacketType() == com.comphenix.protocol.PacketType.Play.Server.SYSTEM_CHAT) {
+                        Boolean overlay = event.getPacket().getBooleans().readSafely(0);
+                        if (overlay == null || !overlay) return;
+                    }
+                    String text = String.valueOf(event.getPacket().getChatComponents().readSafely(0));
+                    if (text.contains("SKILL CASTING") || text.contains("[1]")) {
                         event.setCancelled(true);
+                    } else {
+                        pauseHudUntilMs.put(p.getUniqueId(), System.currentTimeMillis() + 2500L);
                     }
                 }
             };
