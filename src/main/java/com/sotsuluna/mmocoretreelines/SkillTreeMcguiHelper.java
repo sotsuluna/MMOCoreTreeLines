@@ -515,7 +515,7 @@ cv.addEventListener("mousedown", e => {
   for (const n of NODES) {
     const p = nodePos(n);
     if (Math.abs(mp.x - p.x) <= 22 && Math.abs(mp.y - p.y) <= 22) {
-      if (n.state === "LOCKED") {
+      if (n.state !== "AVAILABLE" && n.state !== "UNLOCKED" && n.state !== "MAXED") {
         mcgui.sound("entity.villager.no 0.4 1.0");
         return;
       }

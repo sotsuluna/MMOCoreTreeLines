@@ -147,20 +147,7 @@ public final class RpgHudController implements Listener {
                         Boolean overlay = event.getPacket().getBooleans().readSafely(0);
                         if (overlay == null || !overlay) return;
                     }
-                    String text = String.valueOf(event.getPacket().getChatComponents().readSafely(0));
                     event.setCancelled(true);
-                    if (!text.contains("SKILL CASTING") && !text.matches(".*\\[[1-9]\\].*")) {
-                        com.comphenix.protocol.wrappers.WrappedChatComponent wcc = event.getPacket().getChatComponents().readSafely(0);
-                        if (wcc != null) {
-                            String json = wcc.getJson();
-                            Bukkit.getScheduler().runTask(plugin, () -> {
-                                try {
-                                    Component comp = net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().deserialize(json);
-                                    p.sendMessage(comp);
-                                } catch (Throwable ignored) {}
-                            });
-                        }
-                    }
                 }
             };
             com.comphenix.protocol.ProtocolLibrary.getProtocolManager().addPacketListener(adapter);
