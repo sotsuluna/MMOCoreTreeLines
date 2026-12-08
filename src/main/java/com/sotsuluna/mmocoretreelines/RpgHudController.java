@@ -98,21 +98,14 @@ public final class RpgHudController implements Listener {
         }
 
         String hud = hudExpansion.buildHud(player);
-        Component hudComp = Component.text(hud, NamedTextColor.WHITE);
-        hideCastingBossBar(player);
+        if (!hud.isEmpty()) {
+            sendOurActionBar(player, Component.text(hud, NamedTextColor.WHITE));
+        }
 
         if (data.isCasting()) {
-            String rawSkill = formatSkillBar(player, data);
-            int w = estimatePixelWidth(rawSkill);
-            int half = w / 2;
-            String leftShift = RpgHudExpansion.offsetPixels(player, -half);
-            String rightShift = RpgHudExpansion.offsetPixels(player, -(w - half));
-            Component skillComp = Component.text(leftShift, NamedTextColor.WHITE)
-                    .append(LegacyComponentSerializer.legacySection().deserialize(rawSkill))
-                    .append(Component.text(rightShift, NamedTextColor.WHITE));
-            sendOurActionBar(player, hudComp.append(skillComp));
-        } else if (!hud.isEmpty()) {
-            sendOurActionBar(player, hudComp);
+            showOrUpdateCastingBossBar(player, data);
+        } else {
+            hideCastingBossBar(player);
         }
     }
 
