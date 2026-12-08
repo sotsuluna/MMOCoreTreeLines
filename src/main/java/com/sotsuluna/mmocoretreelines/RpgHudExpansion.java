@@ -21,7 +21,8 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
 
     private static final int MAX_FRAME = 20;
     private static final int HP_BAR_WIDTH = 81;
-    private static final int RIGHT_BAR_WIDTH = 74;
+    private static final int MANA_BAR_WIDTH = 81;
+    private static final int STAMINA_BAR_WIDTH = 74;
     // All digits/*.png are 4x6 with transparent column 3, so Minecraft's actual glyph width is 3px
     // (3px glyph + 1px vanilla spacing - 1px ItemsAdder auto-suffix = 3px net advance).
     private static final int GLYPH_WIDTH = 3;
@@ -30,6 +31,7 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
     private static final int SHIELD_GAP = 2;
     private static final int STAMINA_SHIELD_GAP = 4;
     private static final int HP_BAR_LEFT_X = -91;
+    private static final int MANA_BAR_LEFT_X = 10;
     private static final int RIGHT_BAR_LEFT_X = 100; // 91px hotbar half + 9px margin
 
     private final JavaPlugin plugin;
@@ -121,10 +123,10 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
                     HP_BAR_WIDTH, formatPair(s.hp(), s.maxHp()), "hud_hp_");
             case "mana_widget" -> buildBarWithOverlay(
                     offlinePlayer, "mana_bar_" + toFrame(s.mana(), s.maxMana()),
-                    RIGHT_BAR_WIDTH, formatPair(s.mana(), s.maxMana()), "hud_top_");
+                    MANA_BAR_WIDTH, formatPair(s.mana(), s.maxMana()), "hud_top_");
             case "stamina_widget" -> buildBarWithOverlay(
                     offlinePlayer, "stamina_bar_" + toFrame(s.stamina(), s.maxStamina()),
-                    RIGHT_BAR_WIDTH, formatPair(s.stamina(), s.maxStamina()), "hud_bot_");
+                    STAMINA_BAR_WIDTH, formatPair(s.stamina(), s.maxStamina()), "hud_bot_");
             case "armor_widget" -> buildArmorWidget(
                     offlinePlayer, String.valueOf(Math.max(0L, Math.round(s.armor()))));
             case "hud" -> buildFullHud(offlinePlayer, s);
@@ -195,29 +197,22 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
         StringBuilder sb = new StringBuilder();
         int cursor = 0;
 
-        // HP bar above the XP bar on the left (symmetrical with vanilla hunger)
+        // HP bar above the XP bar on the left (x = -91..-10)
         cursor = appendBarAt(player, sb, cursor, HP_BAR_LEFT_X, HP_BAR_WIDTH, hpBar,
                 formatPair(s.hp(), s.maxHp()), "hud_hp_");
 
-        // Draw mana and stamina bars consecutively so their left X edges are locked identically
-        cursor = appendMove(player, sb, cursor, RIGHT_BAR_LEFT_X);
-        sb.append(manaBar);
-        cursor += RIGHT_BAR_WIDTH;
-
-        cursor = appendMove(player, sb, cursor, RIGHT_BAR_LEFT_X);
-        sb.append(staminaBar);
-        cursor += RIGHT_BAR_WIDTH;
-
-        // Overlay mana and stamina numeric values centered over the right bars
-        cursor = appendDigitsCenteredAt(player, sb, cursor, RIGHT_BAR_LEFT_X, RIGHT_BAR_WIDTH,
+        // Mana bar above the XP bar on the right, symmetrical with HP bar (x = +10..+91)
+        cursor = appendBarAt(player, sb, cursor, MANA_BAR_LEFT_X, MANA_BAR_WIDTH, manaBar,
                 formatPair(s.mana(), s.maxMana()), "hud_top_");
-        cursor = appendDigitsCenteredAt(player, sb, cursor, RIGHT_BAR_LEFT_X, RIGHT_BAR_WIDTH,
+
+        // Stamina bar to the right of the hotbar (x = +100..+174)
+        cursor = appendBarAt(player, sb, cursor, RIGHT_BAR_LEFT_X, STAMINA_BAR_WIDTH, staminaBar,
                 formatPair(s.stamina(), s.maxStamina()), "hud_bot_");
 
         // Shield icon and armor value directly to the right of the stamina bar
         String shield = resolveFontImage(player, "shield_icon");
         if (!shield.isEmpty()) {
-            int shieldX = RIGHT_BAR_LEFT_X + RIGHT_BAR_WIDTH + STAMINA_SHIELD_GAP;
+            int shieldX = RIGHT_BAR_LEFT_X + STAMINA_BAR_WIDTH + STAMINA_SHIELD_GAP;
             cursor = appendMove(player, sb, cursor, shieldX);
             sb.append(shield);
             cursor += SHIELD_WIDTH;

@@ -10,11 +10,16 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerToggleSprintEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -29,6 +34,10 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class RpgHudController implements Listener {
 
     private static final long HUD_UPDATE_PERIOD_TICKS = 2L;
+    private static final long FOOD_SPRINT_PERIOD_TICKS = 4L;
+    private static final int FIXED_FOOD_LEVEL = 19;
+    private static final double SPRINT_STAMINA_DRAIN = 0.4;
+    private static final double MIN_SPRINT_STAMINA = 0.5;
 
     private final JavaPlugin plugin;
     private final RpgHudExpansion hudExpansion;
@@ -38,6 +47,7 @@ public final class RpgHudController implements Listener {
     private final java.util.Set<UUID> allowOurActionBar = ConcurrentHashMap.newKeySet();
     private Object packetListener;
     private BukkitTask tickTask;
+    private BukkitTask foodAndSprintTask;
 
     public RpgHudController(JavaPlugin plugin, RpgHudExpansion hudExpansion) {
         this.plugin = plugin;
@@ -48,13 +58,22 @@ public final class RpgHudController implements Listener {
         stop();
         Bukkit.getPluginManager().registerEvents(this, plugin);
         registerActionBarFilter();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            maintainFoodLevel(player);
+        }
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickAllPlayers, 20L, HUD_UPDATE_PERIOD_TICKS);
+        foodAndSprintTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickFoodAndSprint,
+                FOOD_SPRINT_PERIOD_TICKS, FOOD_SPRINT_PERIOD_TICKS);
     }
 
     public void stop() {
         if (tickTask != null) {
             tickTask.cancel();
             tickTask = null;
+        }
+        if (foodAndSprintTask != null) {
+            foodAndSprintTask.cancel();
+            foodAndSprintTask = null;
         }
         unregisterActionBarFilter();
         for (Map.Entry<UUID, BossBar> entry : castingBossBars.entrySet()) {
@@ -90,6 +109,66 @@ public final class RpgHudController implements Listener {
     public void onPlayerQuit(PlayerQuitEvent event) {
         hideCastingBossBar(event.getPlayer());
         hideCastingScoreboard(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onFoodLevelChange(FoodLevelChangeEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        event.setCancelled(true);
+        maintainFoodLevel(player);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        maintainFoodLevel(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerRespawn(PlayerRespawnEvent event) {
+        Player player = event.getPlayer();
+        Bukkit.getScheduler().runTask(plugin, () -> maintainFoodLevel(player));
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPlayerToggleSprint(PlayerToggleSprintEvent event) {
+        if (!event.isSprinting()) return;
+        Player player = event.getPlayer();
+        GameMode mode = player.getGameMode();
+        if (mode != GameMode.SURVIVAL && mode != GameMode.ADVENTURE) return;
+        if (!PlayerData.has(player)) return;
+        PlayerData data = PlayerData.get(player);
+        if (!data.getMMOPlayerData().isPlaying()) return;
+        if (data.getStamina() < MIN_SPRINT_STAMINA) {
+            event.setCancelled(true);
+            player.setSprinting(false);
+        }
+    }
+
+    private void tickFoodAndSprint() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!player.isOnline()) continue;
+            maintainFoodLevel(player);
+            if (player.isDead() || !player.isSprinting()) continue;
+            GameMode mode = player.getGameMode();
+            if (mode != GameMode.SURVIVAL && mode != GameMode.ADVENTURE) continue;
+            if (!PlayerData.has(player)) continue;
+            PlayerData data = PlayerData.get(player);
+            if (!data.getMMOPlayerData().isPlaying()) continue;
+            if (data.getStamina() < MIN_SPRINT_STAMINA) {
+                player.setSprinting(false);
+                continue;
+            }
+            data.giveStamina(-SPRINT_STAMINA_DRAIN);
+            if (data.getStamina() < MIN_SPRINT_STAMINA) {
+                player.setSprinting(false);
+            }
+        }
+    }
+
+    private static void maintainFoodLevel(Player player) {
+        if (player.getFoodLevel() != FIXED_FOOD_LEVEL) {
+            player.setFoodLevel(FIXED_FOOD_LEVEL);
+        }
     }
 
     private void tickAllPlayers() {
