@@ -173,6 +173,13 @@ public class SkillTreeMcguiHelper {
         SkillTreeNode node = tree.getNode(nodeId);
         if (node == null) return;
 
+        NodeState nodeState = data.getNodeState(node);
+        if (nodeState != NodeState.UNLOCKABLE && nodeState != NodeState.UNLOCKED) {
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f);
+            player.sendMessage("§c前提となるスキルノードがまだ解放されていません。");
+            return;
+        }
+
         if (data.getNodeLevel(node) >= node.getMaxLevel()) {
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 1.0f);
             player.sendMessage(Component.text("§eこのノードはすでに最大レベルです！"));
@@ -515,10 +522,6 @@ cv.addEventListener("mousedown", e => {
   for (const n of NODES) {
     const p = nodePos(n);
     if (Math.abs(mp.x - p.x) <= 22 && Math.abs(mp.y - p.y) <= 22) {
-      if (n.state !== "AVAILABLE" && n.state !== "UNLOCKED" && n.state !== "MAXED") {
-        mcgui.sound("entity.villager.no 0.4 1.0");
-        return;
-      }
       mcgui.sound("ui.button.click 0.5 1.2");
       mcgui.command("stopen " + n.id + " " + Math.round(panX) + " " + Math.round(panY));
       return;
