@@ -161,15 +161,17 @@ public final class RpgHudController implements Listener {
                 player.setSprinting(false);
                 continue;
             }
-            double maxStamina = Math.max(1.0, data.getStats().getStat("MAX_STAMINA"));
+            // Drain is based on the class' own base stamina so equipment and
+            // skill-tree bonuses become extra sprint time (about +30s per +100% base).
+            double baseStamina = Math.max(1.0, data.getStats().getBase("MAX_STAMINA"));
             // Offset the regen MMOCore will apply while sprinting so the net drain
-            // always empties a full stamina bar in SPRINT_DURATION_SECONDS.
+            // always empties a full base stamina bar in SPRINT_DURATION_SECONDS.
             double regenPerSecond = 0.0;
             ResourceRegeneration regen = data.getProfess().getHandler(PlayerResource.STAMINA);
             if (regen != null) {
                 regenPerSecond = Math.max(0.0, regen.getRegen(data));
             }
-            double drainPerSecond = maxStamina / SPRINT_DURATION_SECONDS + regenPerSecond;
+            double drainPerSecond = baseStamina / SPRINT_DURATION_SECONDS + regenPerSecond;
             double drain = drainPerSecond * (FOOD_SPRINT_PERIOD_TICKS / 20.0);
             data.giveStamina(-drain);
             if (data.getStamina() < MIN_SPRINT_STAMINA) {
