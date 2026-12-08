@@ -173,6 +173,19 @@ public class SkillTreeMcguiHelper {
         SkillTreeNode node = tree.getNode(nodeId);
         if (node == null) return;
 
+        File treeFile = new File("/opt/minecraft/plugins/MMOCore/skill-trees/" + treeId + ".yml");
+        if (treeFile.exists()) {
+            YamlConfiguration treeCfg = YamlConfiguration.loadConfiguration(treeFile);
+            for (String parentId : treeCfg.getStringList("nodes." + nodeId + ".parents")) {
+                SkillTreeNode parentNode = tree.getNode(parentId);
+                if (parentNode != null && data.getNodeLevel(parentNode) <= 0) {
+                    player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f);
+                    player.sendMessage(Component.text("§c前提ノード（" + ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', parentNode.getName())) + "）が未解放のため強化できません。"));
+                    return;
+                }
+            }
+        }
+
         if (data.getNodeLevel(node) >= node.getMaxLevel()) {
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 1.0f);
             player.sendMessage(Component.text("§eこのノードはすでに最大レベルです！"));
