@@ -173,13 +173,6 @@ public class SkillTreeMcguiHelper {
         SkillTreeNode node = tree.getNode(nodeId);
         if (node == null) return;
 
-        NodeState nodeState = data.getNodeState(node);
-        if (nodeState != NodeState.UNLOCKABLE && nodeState != NodeState.UNLOCKED) {
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f);
-            player.sendMessage("§c前提となるスキルノードがまだ解放されていません。");
-            return;
-        }
-
         if (data.getNodeLevel(node) >= node.getMaxLevel()) {
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 1.0f);
             player.sendMessage(Component.text("§eこのノードはすでに最大レベルです！"));
@@ -187,15 +180,6 @@ public class SkillTreeMcguiHelper {
         }
 
         NodeIncrementResult res = data.canIncrementNodeLevel(node);
-        if (res != NodeIncrementResult.SUCCESS) {
-            for (SkillTreeNode n : tree.getNodes()) {
-                if (n.getCoordinates().getX() == 0 && n.getCoordinates().getY() == 0 && data.getNodeLevel(n) == 0) {
-                    data.addNodeLevels(n, 1);
-                    break;
-                }
-            }
-            res = data.canIncrementNodeLevel(node);
-        }
         if (res == NodeIncrementResult.SUCCESS) {
             int cost = Math.max(1, node.getPointConsumption());
             int treePts = data.getSkillTreePoints(treeId);
