@@ -3,6 +3,8 @@ package com.sotsuluna.mmocoretreelines;
 import net.Indyuce.mmocore.api.event.PlayerEnterCastingModeEvent;
 import net.Indyuce.mmocore.api.event.PlayerExitCastingModeEvent;
 import net.Indyuce.mmocore.api.player.PlayerData;
+import net.Indyuce.mmocore.api.player.profess.resource.PlayerResource;
+import net.Indyuce.mmocore.api.player.profess.resource.ResourceRegeneration;
 import net.Indyuce.mmocore.skill.ClassSkill;
 import net.Indyuce.mmocore.skill.binding.BoundSkillInfo;
 import net.kyori.adventure.bossbar.BossBar;
@@ -36,7 +38,8 @@ public final class RpgHudController implements Listener {
     private static final long HUD_UPDATE_PERIOD_TICKS = 2L;
     private static final long FOOD_SPRINT_PERIOD_TICKS = 4L;
     private static final int FIXED_FOOD_LEVEL = 19;
-    private static final double SPRINT_STAMINA_DRAIN = 0.4;
+    /** Sprint always empties the stamina bar in roughly this many seconds (from full). */
+    private static final double SPRINT_DURATION_SECONDS = 30.0;
     private static final double MIN_SPRINT_STAMINA = 0.5;
 
     private final JavaPlugin plugin;
@@ -158,7 +161,17 @@ public final class RpgHudController implements Listener {
                 player.setSprinting(false);
                 continue;
             }
-            data.giveStamina(-SPRINT_STAMINA_DRAIN);
+            double maxStamina = Math.max(1.0, data.getStats().getStat("MAX_STAMINA"));
+            // Offset the regen MMOCore will apply while sprinting so the net drain
+            // always empties a full stamina bar in SPRINT_DURATION_SECONDS.
+            double regenPerSecond = 0.0;
+            ResourceRegeneration regen = data.getProfess().getHandler(PlayerResource.STAMINA);
+            if (regen != null) {
+                regenPerSecond = Math.max(0.0, regen.getRegen(data));
+            }
+            double drainPerSecond = maxStamina / SPRINT_DURATION_SECONDS + regenPerSecond;
+            double drain = drainPerSecond * (FOOD_SPRINT_PERIOD_TICKS / 20.0);
+            data.giveStamina(-drain);
             if (data.getStamina() < MIN_SPRINT_STAMINA) {
                 player.setSprinting(false);
             }
