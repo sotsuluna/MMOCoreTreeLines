@@ -33,8 +33,9 @@ public final class RpgHudController implements Listener {
     private final JavaPlugin plugin;
     private final RpgHudExpansion hudExpansion;
     private final Map<UUID, BossBar> castingBossBars = new ConcurrentHashMap<>();
+    private final Map<UUID, org.bukkit.scoreboard.Scoreboard> prevScoreboards = new ConcurrentHashMap<>();
+    private final Map<UUID, org.bukkit.scoreboard.Scoreboard> castingScoreboards = new ConcurrentHashMap<>();
     private final java.util.Set<UUID> allowOurActionBar = ConcurrentHashMap.newKeySet();
-    private final Map<UUID, Long> pauseHudUntilMs = new ConcurrentHashMap<>();
     private Object packetListener;
     private BukkitTask tickTask;
 
@@ -62,6 +63,14 @@ public final class RpgHudController implements Listener {
                 p.hideBossBar(entry.getValue());
             }
         }
+        for (UUID uuid : castingScoreboards.keySet()) {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p != null) {
+                hideCastingScoreboard(p);
+            }
+        }
+        prevScoreboards.clear();
+        castingScoreboards.clear();
         castingBossBars.clear();
     }
 
@@ -74,11 +83,13 @@ public final class RpgHudController implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onExitCastingMode(PlayerExitCastingModeEvent event) {
         hideCastingBossBar(event.getPlayer());
+        hideCastingScoreboard(event.getPlayer());
     }
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         hideCastingBossBar(event.getPlayer());
+        hideCastingScoreboard(event.getPlayer());
     }
 
     private void tickAllPlayers() {
@@ -99,17 +110,15 @@ public final class RpgHudController implements Listener {
         }
 
         String hud = hudExpansion.buildHud(player);
-        Long pausedUntil = pauseHudUntilMs.get(player.getUniqueId());
-        if (pausedUntil == null || System.currentTimeMillis() >= pausedUntil) {
-            if (!hud.isEmpty()) {
-                sendOurActionBar(player, Component.text(hud, NamedTextColor.WHITE));
-            }
+        if (!hud.isEmpty()) {
+            sendOurActionBar(player, Component.text(hud, NamedTextColor.WHITE));
         }
 
+        hideCastingBossBar(player);
         if (data.isCasting()) {
-            showOrUpdateCastingBossBar(player, data);
+            showOrUpdateCastingScoreboard(player, data);
         } else {
-            hideCastingBossBar(player);
+            hideCastingScoreboard(player);
         }
     }
 
@@ -139,10 +148,18 @@ public final class RpgHudController implements Listener {
                         if (overlay == null || !overlay) return;
                     }
                     String text = String.valueOf(event.getPacket().getChatComponents().readSafely(0));
-                    if (text.contains("SKILL CASTING") || text.contains("[1]")) {
-                        event.setCancelled(true);
-                    } else {
-                        pauseHudUntilMs.put(p.getUniqueId(), System.currentTimeMillis() + 2500L);
+                    event.setCancelled(true);
+                    if (!text.contains("SKILL CASTING") && !text.contains("[1]")) {
+                        com.comphenix.protocol.wrappers.WrappedChatComponent wcc = event.getPacket().getChatComponents().readSafely(0);
+                        if (wcc != null) {
+                            String json = wcc.getJson();
+                            Bukkit.getScheduler().runTask(plugin, () -> {
+                                try {
+                                    Component comp = net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().deserialize(json);
+                                    p.sendMessage(comp);
+                                } catch (Throwable ignored) {}
+                            });
+                        }
                     }
                 }
             };
@@ -199,6 +216,72 @@ public final class RpgHudController implements Listener {
         BossBar bar = castingBossBars.remove(player.getUniqueId());
         if (bar != null) {
             player.hideBossBar(bar);
+        }
+    }
+
+    private void showOrUpdateCastingScoreboard(Player player, PlayerData data) {
+        UUID uuid = player.getUniqueId();
+        org.bukkit.scoreboard.Scoreboard sb = castingScoreboards.computeIfAbsent(uuid, id -> {
+            prevScoreboards.put(id, player.getScoreboard());
+            org.bukkit.scoreboard.Scoreboard created = Bukkit.getScoreboardManager().getNewScoreboard();
+            org.bukkit.scoreboard.Objective obj = created.registerNewObjective(
+                    "skillcast", org.bukkit.scoreboard.Criteria.DUMMY,
+                    LegacyComponentSerializer.legacySection().deserialize("§e§l☄ §a§lSKILL CASTING §e§l☄"));
+            obj.setDisplaySlot(org.bukkit.scoreboard.DisplaySlot.SIDEBAR);
+            player.setScoreboard(created);
+            return created;
+        });
+
+        if (player.getScoreboard() != sb) {
+            player.setScoreboard(sb);
+        }
+
+        org.bukkit.scoreboard.Objective obj = sb.getObjective("skillcast");
+        if (obj == null) return;
+
+        for (String entry : new java.util.HashSet<>(sb.getEntries())) {
+            sb.resetScores(entry);
+        }
+
+        int heldSlot = player.getInventory().getHeldItemSlot();
+        int score = 10;
+        boolean hasAny = false;
+        for (BoundSkillInfo info : data.getBoundSkills().values()) {
+            if (info.isPassive()) continue;
+            hasAny = true;
+            ClassSkill cs = info.getClassSkill();
+            int idx = info.skillBarCastSlot + (heldSlot < info.skillBarCastSlot ? 1 : 0);
+            String name = org.bukkit.ChatColor.stripColor(
+                    org.bukkit.ChatColor.translateAlternateColorCodes('&', cs.getSkill().getName()));
+            String line;
+            if (data.getCooldownMap().isOnCooldown(cs)) {
+                long remainingSec = Math.max(1L,
+                        (data.getCooldownMap().getInfo(cs).getRemaining() + 999L) / 1000L);
+                line = String.format("§6[%d] §c%s §7(%ds)", idx, name, remainingSec);
+            } else if (hasInsufficientResource(cs, data, "mana", data.getMana())
+                    || hasInsufficientResource(cs, data, "stamina", data.getStamina())) {
+                line = String.format("§6[%d] §9%s §7(不足)", idx, name);
+            } else {
+                line = String.format("§6[%d] §a%s", idx, name);
+            }
+            if (line.length() > 40) line = line.substring(0, 40);
+            obj.getScore(line).setScore(score--);
+        }
+        if (!hasAny) {
+            obj.getScore("§7(スキル未設定)").setScore(1);
+        }
+    }
+
+    private void hideCastingScoreboard(Player player) {
+        UUID uuid = player.getUniqueId();
+        org.bukkit.scoreboard.Scoreboard removed = castingScoreboards.remove(uuid);
+        org.bukkit.scoreboard.Scoreboard prev = prevScoreboards.remove(uuid);
+        if (removed != null) {
+            if (prev != null) {
+                player.setScoreboard(prev);
+            } else if (Bukkit.getScoreboardManager() != null) {
+                player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
+            }
         }
     }
 
