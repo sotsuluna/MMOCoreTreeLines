@@ -31,6 +31,10 @@ public class SkillTreeMcguiHelper {
         String classId = data.getProfess().getId().toLowerCase();
         String className = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', data.getProfess().getName()));
 
+        if (!MMOCore.plugin.skillTreeManager.has(classId)) {
+            player.sendMessage(net.kyori.adventure.text.Component.text("§e現在の職業のスキルツリーはまだ実装されていません。"));
+            return;
+        }
         SkillTree tree = MMOCore.plugin.skillTreeManager.get(classId);
         if (tree == null && data.getProfess() != null && !data.getProfess().getSkillTrees().isEmpty()) {
             tree = data.getProfess().getSkillTrees().get(0);
@@ -212,6 +216,10 @@ public class SkillTreeMcguiHelper {
             return;
         }
         String classId = data.getProfess().getId().toLowerCase();
+        if (!MMOCore.plugin.skillTreeManager.has(classId)) {
+            player.sendMessage(net.kyori.adventure.text.Component.text("§e現在の職業のスキルツリーはまだ実装されていません。"));
+            return;
+        }
         SkillTree tree = MMOCore.plugin.skillTreeManager.get(classId);
         int curTreePts = tree != null ? data.getSkillTreePoints(tree.getId()) : 0;
         int curGlobalPts = data.getSkillTreePoints("global");

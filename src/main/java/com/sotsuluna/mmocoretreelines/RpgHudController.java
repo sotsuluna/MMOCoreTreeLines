@@ -149,7 +149,7 @@ public final class RpgHudController implements Listener {
                     }
                     String text = String.valueOf(event.getPacket().getChatComponents().readSafely(0));
                     event.setCancelled(true);
-                    if (!text.contains("SKILL CASTING") && !text.contains("[1]")) {
+                    if (!text.contains("SKILL CASTING") && !text.matches(".*\\[[1-9]\\].*")) {
                         com.comphenix.protocol.wrappers.WrappedChatComponent wcc = event.getPacket().getChatComponents().readSafely(0);
                         if (wcc != null) {
                             String json = wcc.getJson();
