@@ -32,6 +32,7 @@ import java.util.Set;
 public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabCompleter {
 
     private EvolutionManager evolutionManager;
+    private RpgHudController hudController;
 
     private static final Map<String, String[]> STARTER_WEAPONS = Map.of(
             "GLADIATOR", new String[]{"SWORD", "STARTER_GLADIATOR_SWORD"},
@@ -58,10 +59,21 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
             evolutionManager.applyEvolutionStats(p);
         }
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
-            new RpgHudExpansion(this, evolutionManager).register();
+            RpgHudExpansion hudExpansion = new RpgHudExpansion(this, evolutionManager);
+            hudExpansion.register();
             getLogger().info("Registered RpgHudExpansion with PlaceholderAPI.");
+            hudController = new RpgHudController(this, hudExpansion);
+            hudController.start();
+            getLogger().info("Started RpgHudController (persistent action bar & skill-casting BossBar).");
         }
         getLogger().info("MMOCoreTreeLines enabled.");
+    }
+
+    @Override
+    public void onDisable() {
+        if (hudController != null) {
+            hudController.stop();
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)

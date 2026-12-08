@@ -22,7 +22,9 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
     private static final int MAX_FRAME = 20;
     private static final int HP_BAR_WIDTH = 81;
     private static final int RIGHT_BAR_WIDTH = 74;
-    private static final int GLYPH_WIDTH = 4;
+    // All digits/*.png are 4x6 with transparent column 3, so Minecraft's actual glyph width is 3px
+    // (3px glyph + 1px vanilla spacing - 1px ItemsAdder auto-suffix = 3px net advance).
+    private static final int GLYPH_WIDTH = 3;
     private static final int GLYPH_GAP = 1;
     private static final int SHIELD_WIDTH = 9;
     private static final int SHIELD_GAP = 2;
@@ -175,6 +177,13 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
         return new HudStats(20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 0.0);
     }
 
+    /**
+     * Builds the full RPG HUD string for the given player, or an empty string if font images are unavailable.
+     */
+    public String buildHud(OfflinePlayer player) {
+        return buildFullHud(player, readStats(player));
+    }
+
     private String buildFullHud(OfflinePlayer player, HudStats s) {
         String hpBar = resolveFontImage(player, "hp_bar_" + toFrame(s.hp(), s.maxHp()));
         String manaBar = resolveFontImage(player, "mana_bar_" + toFrame(s.mana(), s.maxMana()));
@@ -190,10 +199,19 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
         cursor = appendBarAt(player, sb, cursor, HP_BAR_LEFT_X, HP_BAR_WIDTH, hpBar,
                 formatPair(s.hp(), s.maxHp()), "hud_hp_");
 
-        // Mana and Stamina bars to the right of the hotbar
-        cursor = appendBarAt(player, sb, cursor, RIGHT_BAR_LEFT_X, RIGHT_BAR_WIDTH, manaBar,
+        // Draw mana and stamina bars consecutively so their left X edges are locked identically
+        cursor = appendMove(player, sb, cursor, RIGHT_BAR_LEFT_X);
+        sb.append(manaBar);
+        cursor += RIGHT_BAR_WIDTH;
+
+        cursor = appendMove(player, sb, cursor, RIGHT_BAR_LEFT_X);
+        sb.append(staminaBar);
+        cursor += RIGHT_BAR_WIDTH;
+
+        // Overlay mana and stamina numeric values centered over the right bars
+        cursor = appendDigitsCenteredAt(player, sb, cursor, RIGHT_BAR_LEFT_X, RIGHT_BAR_WIDTH,
                 formatPair(s.mana(), s.maxMana()), "hud_top_");
-        cursor = appendBarAt(player, sb, cursor, RIGHT_BAR_LEFT_X, RIGHT_BAR_WIDTH, staminaBar,
+        cursor = appendDigitsCenteredAt(player, sb, cursor, RIGHT_BAR_LEFT_X, RIGHT_BAR_WIDTH,
                 formatPair(s.stamina(), s.maxStamina()), "hud_bot_");
 
         // Shield icon and armor value directly to the right of the stamina bar
@@ -225,7 +243,11 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
         cursor = appendMove(player, sb, cursor, barLeftX);
         sb.append(barGlyph);
         cursor += barWidth;
+        return appendDigitsCenteredAt(player, sb, cursor, barLeftX, barWidth, text, digitPrefix);
+    }
 
+    private int appendDigitsCenteredAt(OfflinePlayer player, StringBuilder sb, int cursor,
+                                       int barLeftX, int barWidth, String text, String digitPrefix) {
         String digits = renderDigits(player, text, digitPrefix);
         if (!digits.isEmpty()) {
             int digitsWidth = digitsTotalWidth(text.length());
