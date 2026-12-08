@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class RpgHudController implements Listener {
 
-    private static final long HUD_UPDATE_PERIOD_TICKS = 4L;
+    private static final long HUD_UPDATE_PERIOD_TICKS = 2L;
 
     private final JavaPlugin plugin;
     private final RpgHudExpansion hudExpansion;
@@ -98,11 +98,31 @@ public final class RpgHudController implements Listener {
         hideCastingBossBar(player);
 
         if (data.isCasting()) {
-            Component skillComp = LegacyComponentSerializer.legacySection().deserialize(formatSkillBar(player, data));
+            String rawSkill = formatSkillBar(player, data);
+            int w = estimatePixelWidth(rawSkill);
+            int half = w / 2;
+            String leftShift = RpgHudExpansion.offsetPixels(player, -half);
+            String rightShift = RpgHudExpansion.offsetPixels(player, -(w - half));
+            Component skillComp = Component.text(leftShift, NamedTextColor.WHITE)
+                    .append(LegacyComponentSerializer.legacySection().deserialize(rawSkill))
+                    .append(Component.text(rightShift, NamedTextColor.WHITE));
             player.sendActionBar(hudComp.append(skillComp));
         } else if (!hud.isEmpty()) {
             player.sendActionBar(hudComp);
         }
+    }
+
+    private int estimatePixelWidth(String legacyText) {
+        String stripped = org.bukkit.ChatColor.stripColor(legacyText);
+        int width = 0;
+        for (int i = 0; i < stripped.length(); i++) {
+            char c = stripped.charAt(i);
+            if (c == ' ') width += 4;
+            else if (c == '[' || c == ']' || c == '.' || c == ':' || c == '!') width += 2;
+            else if (c < 128) width += 6;
+            else width += 9;
+        }
+        return width;
     }
 
     private void showOrUpdateCastingBossBar(Player player, PlayerData data) {

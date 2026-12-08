@@ -349,7 +349,7 @@ public final class RpgHudExpansion extends PlaceholderExpansion {
         return Math.min(MAX_FRAME, frame);
     }
 
-    private static String offsetPixels(OfflinePlayer player, int px) {
+    public static String offsetPixels(OfflinePlayer player, int px) {
         if (px == 0) {
             return "";
         }
