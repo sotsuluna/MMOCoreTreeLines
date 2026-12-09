@@ -2,9 +2,9 @@ package com.sotsuluna.mmocoretreelines;
 
 import net.Indyuce.mmocore.api.event.PlayerEnterCastingModeEvent;
 import net.Indyuce.mmocore.api.event.PlayerExitCastingModeEvent;
+import net.Indyuce.mmocore.api.event.PlayerResourceUpdateEvent;
 import net.Indyuce.mmocore.api.player.PlayerData;
 import net.Indyuce.mmocore.api.player.profess.resource.PlayerResource;
-import net.Indyuce.mmocore.api.player.profess.resource.ResourceRegeneration;
 import net.Indyuce.mmocore.skill.ClassSkill;
 import net.Indyuce.mmocore.skill.binding.BoundSkillInfo;
 import net.kyori.adventure.bossbar.BossBar;
@@ -26,6 +26,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -41,13 +42,15 @@ public final class RpgHudController implements Listener {
     /** Sprint always empties the stamina bar in roughly this many seconds (from full). */
     private static final double SPRINT_DURATION_SECONDS = 30.0;
     private static final double MIN_SPRINT_STAMINA = 0.5;
+    private static final double EXHAUSTED_RECOVER_RATIO = 0.20;
 
     private final JavaPlugin plugin;
     private final RpgHudExpansion hudExpansion;
     private final Map<UUID, BossBar> castingBossBars = new ConcurrentHashMap<>();
     private final Map<UUID, org.bukkit.scoreboard.Scoreboard> prevScoreboards = new ConcurrentHashMap<>();
     private final Map<UUID, org.bukkit.scoreboard.Scoreboard> castingScoreboards = new ConcurrentHashMap<>();
-    private final java.util.Set<UUID> allowOurActionBar = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> allowOurActionBar = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> exhaustedSprintPlayers = ConcurrentHashMap.newKeySet();
     private Object packetListener;
     private BukkitTask tickTask;
     private BukkitTask foodAndSprintTask;
@@ -94,6 +97,7 @@ public final class RpgHudController implements Listener {
         prevScoreboards.clear();
         castingScoreboards.clear();
         castingBossBars.clear();
+        exhaustedSprintPlayers.clear();
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -110,6 +114,7 @@ public final class RpgHudController implements Listener {
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
+        exhaustedSprintPlayers.remove(event.getPlayer().getUniqueId());
         hideCastingBossBar(event.getPlayer());
         hideCastingScoreboard(event.getPlayer());
     }
@@ -129,7 +134,21 @@ public final class RpgHudController implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
+        exhaustedSprintPlayers.remove(player.getUniqueId());
         Bukkit.getScheduler().runTask(plugin, () -> maintainFoodLevel(player));
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPlayerResourceUpdate(PlayerResourceUpdateEvent event) {
+        if (event.getResource() != PlayerResource.STAMINA) return;
+        if (event.getReason() != PlayerResourceUpdateEvent.UpdateReason.REGENERATION) return;
+        Player player = event.getPlayer();
+        if (player == null) return;
+        GameMode mode = player.getGameMode();
+        if (mode != GameMode.SURVIVAL && mode != GameMode.ADVENTURE) return;
+        if (player.isSprinting() && !exhaustedSprintPlayers.contains(player.getUniqueId())) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -141,9 +160,13 @@ public final class RpgHudController implements Listener {
         if (!PlayerData.has(player)) return;
         PlayerData data = PlayerData.get(player);
         if (!data.getMMOPlayerData().isPlaying()) return;
-        if (data.getStamina() < MIN_SPRINT_STAMINA) {
-            event.setCancelled(true);
-            player.setSprinting(false);
+        if (updateAndCheckExhausted(player.getUniqueId(), data)) {
+            // Defer stopping sprint to the next tick so server->client entity state transitions cleanly
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (player.isOnline()) {
+                    player.setSprinting(false);
+                }
+            });
         }
     }
 
@@ -151,33 +174,49 @@ public final class RpgHudController implements Listener {
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (!player.isOnline()) continue;
             maintainFoodLevel(player);
-            if (player.isDead() || !player.isSprinting()) continue;
+            if (player.isDead()) continue;
             GameMode mode = player.getGameMode();
             if (mode != GameMode.SURVIVAL && mode != GameMode.ADVENTURE) continue;
             if (!PlayerData.has(player)) continue;
             PlayerData data = PlayerData.get(player);
             if (!data.getMMOPlayerData().isPlaying()) continue;
-            if (data.getStamina() < MIN_SPRINT_STAMINA) {
-                player.setSprinting(false);
+
+            UUID uuid = player.getUniqueId();
+            if (updateAndCheckExhausted(uuid, data)) {
+                if (player.isSprinting()) {
+                    player.setSprinting(false);
+                }
                 continue;
             }
-            // Drain is based on the class' own base stamina so equipment and
-            // skill-tree bonuses become extra sprint time (about +30s per +100% base).
-            double baseStamina = Math.max(1.0, data.getStats().getBase("MAX_STAMINA"));
-            // Offset the regen MMOCore will apply while sprinting so the net drain
-            // always empties a full base stamina bar in SPRINT_DURATION_SECONDS.
-            double regenPerSecond = 0.0;
-            ResourceRegeneration regen = data.getProfess().getHandler(PlayerResource.STAMINA);
-            if (regen != null) {
-                regenPerSecond = Math.max(0.0, regen.getRegen(data));
-            }
-            double drainPerSecond = baseStamina / SPRINT_DURATION_SECONDS + regenPerSecond;
+            if (!player.isSprinting()) continue;
+
+            double maxStamina = Math.max(1.0, data.getStats().getStat("MAX_STAMINA"));
+            double drainPerSecond = maxStamina / SPRINT_DURATION_SECONDS;
             double drain = drainPerSecond * (FOOD_SPRINT_PERIOD_TICKS / 20.0);
             data.giveStamina(-drain);
             if (data.getStamina() < MIN_SPRINT_STAMINA) {
+                exhaustedSprintPlayers.add(uuid);
                 player.setSprinting(false);
             }
         }
+    }
+
+    private boolean updateAndCheckExhausted(UUID uuid, PlayerData data) {
+        double stamina = data.getStamina();
+        double maxStamina = Math.max(1.0, data.getStats().getStat("MAX_STAMINA"));
+        double recoverThreshold = Math.max(MIN_SPRINT_STAMINA, maxStamina * EXHAUSTED_RECOVER_RATIO);
+        if (stamina < MIN_SPRINT_STAMINA) {
+            exhaustedSprintPlayers.add(uuid);
+            return true;
+        }
+        if (exhaustedSprintPlayers.contains(uuid)) {
+            if (stamina >= recoverThreshold) {
+                exhaustedSprintPlayers.remove(uuid);
+                return false;
+            }
+            return true;
+        }
+        return false;
     }
 
     private static void maintainFoodLevel(Player player) {
