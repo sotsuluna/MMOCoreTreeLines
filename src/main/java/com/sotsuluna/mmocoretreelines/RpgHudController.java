@@ -198,6 +198,7 @@ public final class RpgHudController implements Listener {
                 exhaustedSprintPlayers.add(uuid);
                 player.setSprinting(false);
             }
+            maintainFoodLevel(player);
         }
     }
 
@@ -219,9 +220,10 @@ public final class RpgHudController implements Listener {
         return false;
     }
 
-    private static void maintainFoodLevel(Player player) {
-        if (player.getFoodLevel() != FIXED_FOOD_LEVEL) {
-            player.setFoodLevel(FIXED_FOOD_LEVEL);
+    private void maintainFoodLevel(Player player) {
+        int target = exhaustedSprintPlayers.contains(player.getUniqueId()) ? 6 : FIXED_FOOD_LEVEL;
+        if (player.getFoodLevel() != target) {
+            player.setFoodLevel(target);
         }
     }
 
