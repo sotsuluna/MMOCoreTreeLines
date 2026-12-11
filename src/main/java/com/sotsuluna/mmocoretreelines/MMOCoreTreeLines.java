@@ -32,6 +32,7 @@ import java.util.Set;
 public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabCompleter {
 
     private EvolutionManager evolutionManager;
+    private AccessorySlotManager accessorySlotManager;
     private RpgHudController hudController;
 
     private static final Map<String, String[]> STARTER_WEAPONS = Map.of(
@@ -49,7 +50,9 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
     public void onEnable() {
         saveDefaultConfig();
         evolutionManager = new EvolutionManager(this);
+        accessorySlotManager = new AccessorySlotManager(this);
         Bukkit.getPluginManager().registerEvents(this, this);
+        Bukkit.getPluginManager().registerEvents(accessorySlotManager, this);
         registerClassChangeListener();
         for (String cmd : List.of("evoright", "evoopen", "evoreset")) {
             PluginCommand pc = getCommand(cmd);
@@ -57,6 +60,7 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
         }
         for (Player p : Bukkit.getOnlinePlayers()) {
             evolutionManager.applyEvolutionStats(p);
+            accessorySlotManager.refreshPlayer(p);
         }
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             RpgHudExpansion hudExpansion = new RpgHudExpansion(this, evolutionManager);
@@ -110,7 +114,10 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
         if (event.getHolder() instanceof PlayerData data && data.isOnline()) {
             Player p = data.getPlayer();
             if (p != null) {
-                Bukkit.getScheduler().runTask(this, () -> evolutionManager.applyEvolutionStats(p));
+                Bukkit.getScheduler().runTask(this, () -> {
+                    evolutionManager.applyEvolutionStats(p);
+                    accessorySlotManager.refreshPlayer(p);
+                });
             }
         }
     }
@@ -118,14 +125,24 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player p = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(this, () -> evolutionManager.applyEvolutionStats(p), 10L);
-        Bukkit.getScheduler().runTaskLater(this, () -> evolutionManager.applyEvolutionStats(p), 30L);
+        accessorySlotManager.ensureGuideItems(p);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            evolutionManager.applyEvolutionStats(p);
+            accessorySlotManager.refreshPlayer(p);
+        }, 10L);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            evolutionManager.applyEvolutionStats(p);
+            accessorySlotManager.refreshPlayer(p);
+        }, 30L);
     }
 
     @EventHandler
     public void onPlayerRespawn(PlayerRespawnEvent event) {
         Player p = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(this, () -> evolutionManager.applyEvolutionStats(p), 2L);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            evolutionManager.applyEvolutionStats(p);
+            accessorySlotManager.refreshPlayer(p);
+        }, 2L);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -267,6 +284,7 @@ public class MMOCoreTreeLines extends JavaPlugin implements Listener, TabComplet
                 reloadConfig();
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     evolutionManager.applyEvolutionStats(p);
+                    accessorySlotManager.refreshPlayer(p);
                 }
                 sender.sendMessage(Component.text("MMOCoreTreeLines reloaded."));
                 return true;
